@@ -1,4 +1,4 @@
-"""Report only rankings with a prior comparable snapshot at least 24 hours old."""
+"""Report only rankings with a prior comparable snapshot at least 12 hours old."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ join lateral (
   from public.ranking_snapshot rs
   where rs.source_game_id = latest.source_game_id
     and rs.list_key = latest.list_key
-    and rs.observed_at <= latest.observed_at - interval '24 hours'
+    and rs.observed_at <= latest.observed_at - interval '12 hours'
   order by rs.observed_at desc, rs.created_at desc
   limit 1
 ) previous on true
@@ -55,7 +55,7 @@ def main() -> None:
         with connection.cursor() as cursor:
             cursor.execute(QUERY)
             rows = cursor.fetchall()
-    print(json.dumps({"minimum_interval_hours": 24, "comparable_rankings": rows}, ensure_ascii=False, default=str))
+    print(json.dumps({"minimum_interval_hours": 12, "comparable_rankings": rows}, ensure_ascii=False, default=str))
 
 
 if __name__ == "__main__":

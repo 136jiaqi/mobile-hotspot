@@ -36,4 +36,4 @@ py scripts/persist_evidence.py artifacts/source-evidence/<sample>.json --source 
 
 ## 排名趋势的最低证据标准
 
-`scripts/report_ranking_changes.py` 只比较同一来源、同一榜单、同一来源游戏且相隔至少 24 小时的快照。它将更小的当前排名识别为上升；同日重复运行仅保留历史证据，绝不产生趋势结论。
+`scripts/report_ranking_changes.py` 只比较同一来源、同一榜单、同一来源游戏且相隔至少 12 小时的快照。它将更小的当前排名识别为上升；12 小时内的重复运行仅保留历史证据，绝不产生趋势结论。

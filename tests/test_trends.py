@@ -15,7 +15,7 @@ class TrendTests(unittest.TestCase):
         self.assertIsNone(actual.rank_change)
 
     def test_lower_current_rank_is_rising(self) -> None:
-        actual = compare_ranks(10, self.start, 3, self.start + timedelta(hours=24))
+        actual = compare_ranks(10, self.start, 3, self.start + timedelta(hours=12))
         self.assertTrue(actual.eligible)
         self.assertEqual(actual.trend, "rising")
         self.assertEqual(actual.rank_change, 7)
