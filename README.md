@@ -30,7 +30,7 @@ py scripts/persist_evidence.py artifacts/source-evidence/<sample>.json --source 
 
 ## GitHub Actions（默认仅手动运行）
 
-工作流位于 `.github/workflows/collect-source-evidence.yml`，默认只允许手动选择 `taptap_cn` 或 `7723`，每次默认请求 1 个详情页。它没有定时触发器、不能选择未确认来源，也不会上传包含页面内容的构件。
+工作流位于 `.github/workflows/collect-source-evidence.yml`，默认只允许手动选择 `taptap_cn` 或 `7723`；TapTap 热门榜默认请求前 10 个详情页。它没有定时触发器、不能选择未确认来源，也不会上传包含页面内容的构件。
 
 运行前，在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中创建名为 `DATABASE_URL` 的 repository secret，值使用本地 `.env` 中同一条完整连接串。创建后在 **Actions → Collect approved source evidence → Run workflow** 中手动运行一次。先审核执行日志和 Supabase 写入结果，再决定是否添加定时任务。
 

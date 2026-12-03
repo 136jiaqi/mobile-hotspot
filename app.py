@@ -63,7 +63,13 @@ select distinct on (rs.source_game_id, rs.list_key)
   evidence.extracted_raw ->> 'name_raw' as 解析名称,
   sg.title_raw as 标题原文,
   rs.list_name_raw as 榜单,
+  rs.is_new as 新上榜,
   rs.rank_position as 当前排名,
+  rs.score_raw as 游戏评分,
+  rs.platform_raw as 端,
+  rs.description_raw as 说明,
+  rs.download_action_raw as 下载按钮文案,
+  rs.is_test as 测试版,
   rs.metric_value_raw as 页面热度原文,
   rs.observed_at as 采集时间,
   sg.detail_url as 原始链接
@@ -87,6 +93,12 @@ select
   sg.title_raw as 标题原文,
   rs.list_name_raw as 榜单,
   rs.rank_position as 排名,
+  rs.is_new as 新上榜,
+  rs.score_raw as 游戏评分,
+  rs.platform_raw as 端,
+  rs.description_raw as 说明,
+  rs.download_action_raw as 下载按钮文案,
+  rs.is_test as 测试版,
   rs.metric_value_raw as 页面热度原文,
   rs.observed_at as 采集时间,
   rs.source_url as 原始链接
@@ -148,6 +160,10 @@ def safe_link(url: object) -> str:
     return value if urlparse(value).scheme in {"http", "https"} else ""
 
 
+def display_bool(value: object, true_text: str) -> str:
+    return true_text if str(value).lower() in {"true", "1"} else "—"
+
+
 def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     data = display_frame(rows)
     if data.empty:
@@ -156,9 +172,15 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     body = "".join(
         "<tr>"
         f"<td>{escape(str(row['来源']))}</td>"
+        f"<td>{display_bool(row['新上榜'], 'NEW!')}</td>"
         f"<td>{escape(str(row['游戏名称']))}</td>"
         f"<td>{escape(str(row['榜单']))}</td>"
         f"<td class='center'>{escape(str(row['当前排名']))}</td>"
+        f"<td class='center'>{escape(str(row['游戏评分'] or '暂无'))}</td>"
+        f"<td>{escape(str(row['端'] or '移动'))}</td>"
+        f"<td>{escape(str(row['说明'] or '暂无'))}</td>"
+        f"<td>{escape(str(row['下载按钮文案'] or '暂无'))}</td>"
+        f"<td>{display_bool(row['测试版'], '测试')}</td>"
         f"<td class='center'>{escape(str(row['页面热度原文'] or '暂无'))}</td>"
         f"<td>{escape(str(row['采集时间']))}</td>"
         f"<td><a href='{escape(safe_link(row['原始链接']), quote=True)}' target='_blank' rel='noopener noreferrer'>查看来源</a></td>"
@@ -167,7 +189,7 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     )
     st.markdown(
         """<style>
-        .hotspot-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        .hotspot-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; white-space: nowrap; }
         .hotspot-table th, .hotspot-table td { border: 1px solid #31363a; padding: 0.55rem; text-align: center; vertical-align: middle; }
         .hotspot-table th { background: #1b2226; color: #d9e2dd; }
         .hotspot-table .center { text-align: center; }
@@ -177,7 +199,8 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     )
     st.markdown(
         """<table class='hotspot-table'><thead><tr>
-        <th>来源</th><th>游戏名称</th><th>榜单</th><th>当前排名</th>
+        <th>来源</th><th>新上榜</th><th>游戏名称</th><th>榜单</th><th>当前排名</th>
+        <th>游戏评分</th><th>端</th><th>说明</th><th>下载按钮文案</th><th>测试版</th>
         <th>页面热度原文</th><th>采集时间（北京时间）</th><th>原始链接</th>
         </tr></thead><tbody>""" + body + "</tbody></table>",
         unsafe_allow_html=True,

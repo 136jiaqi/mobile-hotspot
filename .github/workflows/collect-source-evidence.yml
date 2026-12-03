@@ -12,9 +12,9 @@ on:
           - taptap_cn
           - "7723"
       limit:
-        description: Maximum detail pages for this manual run (1 to 20)
+        description: Maximum detail pages for this manual run (TapTap 热门榜默认前 10，范围 1 到 20)
         required: true
-        default: "1"
+        default: "10"
         type: string
 
 permissions:

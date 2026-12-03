@@ -19,7 +19,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
-from mobile_hotspot.parsers import parse_detail
+from mobile_hotspot.parsers import discover_hot_cards, parse_detail
 
 MAX_DETAILS = 20
 REQUEST_DELAY_SECONDS = 2.0
@@ -33,6 +33,7 @@ SOURCES = {
     "taptap_cn": {
         "listing_url": "https://www.taptap.cn/top/index.php",
         "detail_prefix": "/app/",
+        "list_key": "hot",
     },
     "7723": {
         "listing_url": "https://www.7723.cn/top/mod",
@@ -90,6 +91,12 @@ def discover_urls(listing_response: requests.Response, prefix: str, limit: int) 
     return urls[:limit]
 
 
+def listing_items(source: str, listing_response: requests.Response, config: dict[str, str], limit: int) -> list[dict[str, object]]:
+    if source == "taptap_cn" and config.get("list_key") == "hot":
+        return discover_hot_cards(listing_response.text, listing_response.url, limit)
+    return [{"source_url": url} for url in discover_urls(listing_response, config["detail_prefix"], limit)]
+
+
 def source_item_id(source: str, url: str) -> str | None:
     if source == "taptap_cn":
         match = re.search(r"/app/(\d+)", url)
@@ -109,15 +116,21 @@ def run_source(session: requests.Session, source: str, config: dict[str, str], l
     try:
         listing = get(session, config["listing_url"])
         result["listing_evidence"] = page_record(source, listing)
-        detail_urls = discover_urls(listing, config["detail_prefix"], limit)
-        result["discovered_detail_count"] = len(detail_urls)
-        for index, detail_url in enumerate(detail_urls, start=1):
+        listed = listing_items(source, listing, config, limit)
+        result["discovered_detail_count"] = len(listed)
+        for index, listing_item in enumerate(listed, start=1):
             if index > 1:
                 time.sleep(REQUEST_DELAY_SECONDS)
-            detail = get(session, detail_url)
+            detail = get(session, str(listing_item["source_url"]))
             record = page_record(source, detail)
-            record["source_item_id"] = source_item_id(source, detail.url)
-            record["parsed_fields"] = parse_detail(source, detail.url, detail.text)
+            record["source_item_id"] = listing_item.get("source_game_id") or source_item_id(source, detail.url)
+            parsed = parse_detail(source, detail.url, detail.text)
+            fields = parsed["fields_raw"]
+            fields.update({key: value for key, value in listing_item.items() if key not in {"source_url", "source_game_id", "name_raw"}})
+            parsed["fields_raw"] = fields
+            parsed["name_raw"] = listing_item.get("name_raw") or parsed.get("name_raw")
+            parsed["source_game_id"] = record["source_item_id"]
+            record["parsed_fields"] = parsed
             result["items"].append(record)
     except PermissionError as error:
         result["status"] = "blocked"

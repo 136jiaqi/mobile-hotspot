@@ -90,10 +90,12 @@ def _insert_snapshot(cursor: Cursor, run_id: Any, source_game_id: Any, item: Map
         """
         insert into public.ranking_snapshot
           (ingest_run_id, source_game_id, list_key, list_name_raw, rank_position,
-           score_raw, metric_label_raw, metric_value_raw, observed_at, source_url)
+           score_raw, metric_label_raw, metric_value_raw, is_new, platform_raw,
+           description_raw, download_action_raw, is_test, observed_at, source_url)
         values
           (%(run_id)s, %(source_game_id)s, %(list_key)s, %(list_name_raw)s, %(rank_position)s,
-           %(score_raw)s, %(metric_label_raw)s, %(metric_value_raw)s, %(observed_at)s, %(source_url)s)
+           %(score_raw)s, %(metric_label_raw)s, %(metric_value_raw)s, %(is_new)s, %(platform_raw)s,
+           %(description_raw)s, %(download_action_raw)s, %(is_test)s, %(observed_at)s, %(source_url)s)
         on conflict (ingest_run_id, source_game_id, list_key) do nothing
         """,
         {
@@ -105,6 +107,11 @@ def _insert_snapshot(cursor: Cursor, run_id: Any, source_game_id: Any, item: Map
             "score_raw": fields.get("rating_raw"),
             "metric_label_raw": "下载或热度" if metric_value else None,
             "metric_value_raw": metric_value,
+            "is_new": bool(fields.get("is_new")),
+            "platform_raw": fields.get("platform_raw"),
+            "description_raw": fields.get("description_raw"),
+            "download_action_raw": fields.get("download_action_raw"),
+            "is_test": bool(fields.get("is_test")),
             "observed_at": item["fetched_at_utc"],
             "source_url": item["source_url"],
         },

@@ -44,6 +44,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn("insert into public.source_game", queries)
         self.assertIn("insert into public.source_evidence", queries)
         self.assertIn("insert into public.ranking_snapshot", queries)
+        self.assertIn("download_action_raw", queries)
         self.assertNotIn("insert into public.game (", queries)
 
     def test_refuses_incomplete_sample(self):
