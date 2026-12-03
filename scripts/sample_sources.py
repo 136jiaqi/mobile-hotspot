@@ -19,6 +19,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
+from mobile_hotspot.parsers import parse_detail
 
 MAX_DETAILS = 20
 REQUEST_DELAY_SECONDS = 2.0
@@ -65,7 +66,7 @@ def page_record(source: str, response: requests.Response) -> dict[str, object]:
         "http_status": response.status_code,
         "content_type": response.headers.get("content-type"),
         "body_sha256": hashlib.sha256(response.content).hexdigest(),
-        "parser_version": "p1.0",
+        "parser_version": "p2.0",
         "title_raw": title,
         "og_title_raw": og_title.get("content") if og_title else None,
         "description_raw": description.get("content") if description else None,
@@ -116,6 +117,7 @@ def run_source(session: requests.Session, source: str, config: dict[str, str], l
             detail = get(session, detail_url)
             record = page_record(source, detail)
             record["source_item_id"] = source_item_id(source, detail.url)
+            record["parsed_fields"] = parse_detail(source, detail.url, detail.text)
             result["items"].append(record)
     except PermissionError as error:
         result["status"] = "blocked"
