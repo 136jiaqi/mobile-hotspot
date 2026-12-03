@@ -1,0 +1,70 @@
+name: Collect approved source evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Source to collect (only validated public-page sources are selectable)
+        required: true
+        default: taptap_cn
+        type: choice
+        options:
+          - taptap_cn
+          - "7723"
+      limit:
+        description: Maximum detail pages for this manual run (1 to 20)
+        required: true
+        default: "1"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-collection-${{ inputs.source }}
+  cancel-in-progress: false
+
+jobs:
+  collect-and-persist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: src
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Run unit tests before collection
+        run: python -m unittest discover -s tests -v
+
+      - name: Validate required secret exists
+        shell: bash
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL repository secret is required."
+            exit 1
+          fi
+
+      - name: Collect a low-frequency public-page sample
+        shell: bash
+        run: |
+          python scripts/sample_sources.py --source "${{ inputs.source }}" --limit "${{ inputs.limit }}"
+          evidence_file=$(ls -t artifacts/source-evidence/sample-*.json | head -n 1)
+          echo "EVIDENCE_FILE=$evidence_file" >> "$GITHUB_ENV"
+
+      - name: Persist evidence and ranking snapshots
+        shell: bash
+        run: python scripts/persist_evidence.py "$EVIDENCE_FILE" --source "${{ inputs.source }}"
+
+# Intentionally no `schedule` trigger. Add one only after at least one manual
+# GitHub-hosted run is reviewed for access stability and data quality.
