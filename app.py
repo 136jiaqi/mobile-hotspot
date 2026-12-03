@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import os
+import sys
+from html import escape
+from pathlib import Path
+from urllib.parse import urlparse
+
+sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 import pandas as pd
 import psycopg
 import streamlit as st
 from dotenv import load_dotenv
+from mobile_hotspot.presentation import display_game_name, format_beijing
 
 
 st.set_page_config(page_title="移动游戏热点发现", page_icon="🎮", layout="wide")
@@ -53,7 +60,8 @@ select
 LATEST_RANKINGS_SQL = """
 select distinct on (rs.source_game_id, rs.list_key)
   ds.display_name as 来源,
-  sg.title_raw as 游戏名称,
+  evidence.extracted_raw ->> 'name_raw' as 解析名称,
+  sg.title_raw as 标题原文,
   rs.list_name_raw as 榜单,
   rs.rank_position as 当前排名,
   rs.metric_value_raw as 页面热度原文,
@@ -62,13 +70,21 @@ select distinct on (rs.source_game_id, rs.list_key)
 from public.ranking_snapshot rs
 join public.source_game sg on sg.id = rs.source_game_id
 join public.data_source ds on ds.source_key = sg.source_key
+left join lateral (
+  select se.extracted_raw
+  from public.source_evidence se
+  where se.ingest_run_id = rs.ingest_run_id and se.source_game_id = rs.source_game_id
+  order by se.fetched_at desc
+  limit 1
+) evidence on true
 order by rs.source_game_id, rs.list_key, rs.observed_at desc, rs.created_at desc
 """
 
 SNAPSHOT_HISTORY_SQL = """
 select
   ds.display_name as 来源,
-  sg.title_raw as 游戏名称,
+  evidence.extracted_raw ->> 'name_raw' as 解析名称,
+  sg.title_raw as 标题原文,
   rs.list_name_raw as 榜单,
   rs.rank_position as 排名,
   rs.metric_value_raw as 页面热度原文,
@@ -77,6 +93,13 @@ select
 from public.ranking_snapshot rs
 join public.source_game sg on sg.id = rs.source_game_id
 join public.data_source ds on ds.source_key = sg.source_key
+left join lateral (
+  select se.extracted_raw
+  from public.source_evidence se
+  where se.ingest_run_id = rs.ingest_run_id and se.source_game_id = rs.source_game_id
+  order by se.fetched_at desc
+  limit 1
+) evidence on true
 order by rs.observed_at desc, rs.created_at desc
 limit 200
 """
@@ -107,6 +130,60 @@ def show_error() -> None:
     st.error("无法读取数据。请确认 Streamlit Secrets 中已安全配置 DATABASE_URL，且 Supabase 项目可连接。")
 
 
+def display_frame(rows: list[dict[str, object]]) -> pd.DataFrame:
+    data = pd.DataFrame(rows)
+    if data.empty:
+        return data
+    if "解析名称" in data:
+        data["游戏名称"] = [display_game_name(name, title) for name, title in zip(data["解析名称"], data["标题原文"])]
+        data = data.drop(columns=["解析名称", "标题原文"])
+    for column in ("采集时间", "开始时间", "完成时间", "更新时间"):
+        if column in data:
+            data[column] = [format_beijing(value) for value in data[column]]
+    return data
+
+
+def safe_link(url: object) -> str:
+    value = str(url or "")
+    return value if urlparse(value).scheme in {"http", "https"} else ""
+
+
+def render_latest_rankings(rows: list[dict[str, object]]) -> None:
+    data = display_frame(rows)
+    if data.empty:
+        st.info("暂无真实榜单快照。")
+        return
+    body = "".join(
+        "<tr>"
+        f"<td>{escape(str(row['来源']))}</td>"
+        f"<td>{escape(str(row['游戏名称']))}</td>"
+        f"<td>{escape(str(row['榜单']))}</td>"
+        f"<td class='center'>{escape(str(row['当前排名']))}</td>"
+        f"<td class='center'>{escape(str(row['页面热度原文'] or '暂无'))}</td>"
+        f"<td>{escape(str(row['采集时间']))}</td>"
+        f"<td><a href='{escape(safe_link(row['原始链接']), quote=True)}' target='_blank' rel='noopener noreferrer'>查看来源</a></td>"
+        "</tr>"
+        for _, row in data.iterrows()
+    )
+    st.markdown(
+        """<style>
+        .hotspot-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        .hotspot-table th, .hotspot-table td { border: 1px solid #31363a; padding: 0.55rem; text-align: left; }
+        .hotspot-table th { background: #1b2226; color: #d9e2dd; }
+        .hotspot-table .center { text-align: center; }
+        .hotspot-table a { color: #57c7ff; }
+        </style>""",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        """<table class='hotspot-table'><thead><tr>
+        <th>来源</th><th>游戏名称</th><th>榜单</th><th>当前排名</th>
+        <th>页面热度原文</th><th>采集时间（北京时间）</th><th>原始链接</th>
+        </tr></thead><tbody>""" + body + "</tbody></table>",
+        unsafe_allow_html=True,
+    )
+
+
 st.title("🎮 移动游戏热点发现与选品分析平台")
 st.caption("第一版仅展示已采集的真实来源数据；TapTap 平台内热度不等同于整个手游市场热度。")
 
@@ -120,7 +197,7 @@ columns = st.columns(4)
 columns[0].metric("来源游戏", summary["source_games"])
 columns[1].metric("榜单快照", summary["ranking_snapshots"])
 columns[2].metric("采集批次", summary["ingest_runs"])
-columns[3].metric("最近成功采集", str(summary["last_success_at"] or "暂无"))
+columns[3].metric("最近成功采集（北京时间）", format_beijing(summary["last_success_at"]))
 
 if st.button("刷新数据", type="secondary"):
     query.clear()
@@ -130,18 +207,18 @@ overview, rankings, runs, sources = st.tabs(["最新榜单", "榜单快照", "�
 
 with overview:
     st.subheader("最新榜单快照")
-    st.dataframe(frame(LATEST_RANKINGS_SQL), use_container_width=True, hide_index=True)
+    render_latest_rankings(query(LATEST_RANKINGS_SQL))
     st.info("排名变化将在同一游戏、同一榜单的两次快照相隔至少 12 小时后显示。")
 
 with rankings:
     st.subheader("榜单快照历史")
-    st.dataframe(frame(SNAPSHOT_HISTORY_SQL), use_container_width=True, hide_index=True)
+    st.dataframe(display_frame(query(SNAPSHOT_HISTORY_SQL)), use_container_width=True, hide_index=True)
 
 with runs:
     st.subheader("最近采集批次")
-    st.dataframe(frame(INGEST_RUNS_SQL), use_container_width=True, hide_index=True)
+    st.dataframe(display_frame(query(INGEST_RUNS_SQL)), use_container_width=True, hide_index=True)
 
 with sources:
     st.subheader("数据源访问状态")
-    st.dataframe(frame(SOURCES_SQL), use_container_width=True, hide_index=True)
+    st.dataframe(display_frame(query(SOURCES_SQL)), use_container_width=True, hide_index=True)
     st.warning("restricted 表示公开页面小样本已验证但自动化权限尚待确认；blocked 来源不会被工作流采集。")
