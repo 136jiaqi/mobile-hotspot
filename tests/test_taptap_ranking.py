@@ -9,6 +9,7 @@ class TapTapRankingParserTests(unittest.TestCase):
         html = (Path(__file__).parent / "fixtures" / "taptap_hot_card.html").read_text(encoding="utf-8")
         first, second = discover_hot_cards(html, "https://www.taptap.cn/top/index.php")
         self.assertEqual(first["source_game_id"], "776320")
+        self.assertEqual(first["list_name_raw"], "热门榜")
         self.assertTrue(first["is_new"])
         self.assertEqual(first["rating_raw"], "8.2")
         self.assertEqual(first["platform_raw"], "移动/电脑")

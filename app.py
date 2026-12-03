@@ -83,6 +83,7 @@ left join lateral (
   order by se.fetched_at desc
   limit 1
 ) evidence on true
+where rs.list_key = '热门榜'
 order by rs.source_game_id, rs.list_key, rs.observed_at desc, rs.created_at desc
 """
 
@@ -194,6 +195,7 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
         .hotspot-table th { background: #1b2226; color: #d9e2dd; }
         .hotspot-table .center { text-align: center; }
         .hotspot-table a { color: #57c7ff; }
+        .hotspot-table .field-help { display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem; margin-left: 0.2rem; border: 1px solid #8d9893; border-radius: 50%; color: #c5d1cc; cursor: help; font-size: 0.72rem; }
         </style>""",
         unsafe_allow_html=True,
     )
@@ -201,7 +203,7 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
         """<table class='hotspot-table'><thead><tr>
         <th>来源</th><th>新上榜</th><th>游戏名称</th><th>榜单</th><th>当前排名</th>
         <th>游戏评分</th><th>端</th><th>说明</th><th>下载按钮文案</th><th>测试版</th>
-        <th>页面热度原文</th><th>采集时间（北京时间）</th><th>原始链接</th>
+        <th>页面热度原文 <span class='field-help' title='TapTap国内该字段数据为：下载' aria-label='TapTap国内该字段数据为：下载'>?</span></th><th>采集时间（北京时间）</th><th>原始链接</th>
         </tr></thead><tbody>""" + body + "</tbody></table>",
         unsafe_allow_html=True,
     )

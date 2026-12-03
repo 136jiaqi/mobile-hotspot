@@ -28,6 +28,7 @@ def parse_hot_card(card: Tag, base_url: str) -> dict[str, object]:
         "source_url": urljoin(base_url, card.get("href", "")),
         "source_game_id": (card.get("data-scroll-restore-anchor", "").split(":", 1) + [None])[1],
         "name_raw": _text(card.select_one(".ranking-card__title")),
+        "list_name_raw": "热门榜",
         "rank_position_raw": rank_text,
         "is_new": card.select_one(".ranking-card__new-badge") is not None,
         "rating_raw": _text(card.select_one(".ranking-card__rating")),
