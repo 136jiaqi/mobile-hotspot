@@ -168,7 +168,7 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     st.markdown(
         """<style>
         .hotspot-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-        .hotspot-table th, .hotspot-table td { border: 1px solid #31363a; padding: 0.55rem; text-align: left; }
+        .hotspot-table th, .hotspot-table td { border: 1px solid #31363a; padding: 0.55rem; text-align: center; vertical-align: middle; }
         .hotspot-table th { background: #1b2226; color: #d9e2dd; }
         .hotspot-table .center { text-align: center; }
         .hotspot-table a { color: #57c7ff; }
