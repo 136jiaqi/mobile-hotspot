@@ -18,3 +18,12 @@ py scripts/probe_sources.py
 2026-12-03 的小样本实测结果及字段可用性见 [来源证据报告](docs/source-evidence.md)。
 
 数据库迁移和不含密钥的 Supabase 接入步骤见 [Supabase 接入清单](docs/supabase-setup.md)。
+
+当 `DATABASE_URL` 已作为本地环境变量设置后，可将一个已完成的本地证据文件写入数据库：
+
+```powershell
+$env:PYTHONPATH = 'src'
+py scripts/persist_evidence.py artifacts/source-evidence/<sample>.json --source taptap_cn
+```
+
+连接串只能存在于本地 `.env`、GitHub Secret 或 Streamlit Secret，不能放在命令行、聊天或 Git 中。
