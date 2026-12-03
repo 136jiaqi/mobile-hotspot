@@ -16,3 +16,5 @@ py scripts/probe_sources.py
 详细的页面范围、字段矩阵、标准化方案、架构与后续任务拆分见 [阶段一可行性报告](docs/phase-1-feasibility.md)。
 
 2026-12-03 的小样本实测结果及字段可用性见 [来源证据报告](docs/source-evidence.md)。
+
+数据库迁移和不含密钥的 Supabase 接入步骤见 [Supabase 接入清单](docs/supabase-setup.md)。

@@ -2,3 +2,5 @@ __pycache__/
 .venv/
 artifacts/
 .env
+.streamlit/secrets.toml
+supabase/.temp/
