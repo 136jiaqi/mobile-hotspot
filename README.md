@@ -37,3 +37,7 @@ py scripts/persist_evidence.py artifacts/source-evidence/<sample>.json --source 
 ## 排名趋势的最低证据标准
 
 `scripts/report_ranking_changes.py` 只比较同一来源、同一榜单、同一来源游戏且相隔至少 12 小时的快照。它将更小的当前排名识别为上升；12 小时内的重复运行仅保留历史证据，绝不产生趋势结论。
+
+## 只读网页看板
+
+运行 `streamlit run app.py` 可查看 Supabase 中已采集的真实数据。部署与 Secrets 配置见 [Streamlit 部署说明](docs/streamlit-deploy.md)。
