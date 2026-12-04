@@ -87,6 +87,51 @@ where rs.list_key = '热门榜'
 order by rs.source_game_id, rs.list_key, rs.observed_at desc, rs.created_at desc
 """
 
+RANKING_CHANGES_SQL = """
+with latest as (
+  select distinct on (rs.source_game_id, rs.list_key)
+    rs.id, rs.source_game_id, rs.list_key, rs.list_name_raw, rs.rank_position, rs.observed_at, rs.ingest_run_id
+  from public.ranking_snapshot rs
+  where rs.list_key = '热门榜'
+  order by rs.source_game_id, rs.list_key, rs.observed_at desc, rs.created_at desc
+)
+select
+  ds.display_name as 来源,
+  evidence.extracted_raw ->> 'name_raw' as 解析名称,
+  sg.title_raw as 标题原文,
+  latest.list_name_raw as 榜单,
+  previous.rank_position as 前次排名,
+  latest.rank_position as 当前排名,
+  previous.rank_position - latest.rank_position as 名次变化,
+  case
+    when previous.rank_position > latest.rank_position then '上升'
+    when previous.rank_position < latest.rank_position then '下降'
+    else '持平'
+  end as 趋势,
+  round(extract(epoch from (latest.observed_at - previous.observed_at)) / 3600, 1) as 对比间隔小时,
+  latest.observed_at as 当前采集时间
+from latest
+join lateral (
+  select rs.rank_position, rs.observed_at
+  from public.ranking_snapshot rs
+  where rs.source_game_id = latest.source_game_id
+    and rs.list_key = latest.list_key
+    and rs.observed_at <= latest.observed_at - interval '12 hours'
+  order by rs.observed_at desc, rs.created_at desc
+  limit 1
+) previous on true
+join public.source_game sg on sg.id = latest.source_game_id
+join public.data_source ds on ds.source_key = sg.source_key
+left join lateral (
+  select se.extracted_raw
+  from public.source_evidence se
+  where se.ingest_run_id = latest.ingest_run_id and se.source_game_id = latest.source_game_id
+  order by se.fetched_at desc
+  limit 1
+) evidence on true
+order by 名次变化 desc, latest.observed_at desc, 当前排名 asc
+"""
+
 SNAPSHOT_HISTORY_SQL = """
 select
   ds.display_name as 来源,
@@ -153,6 +198,11 @@ def display_frame(rows: list[dict[str, object]]) -> pd.DataFrame:
     for column in ("采集时间", "开始时间", "完成时间", "更新时间"):
         if column in data:
             data[column] = [format_beijing(value) for value in data[column]]
+    if "当前采集时间" in data:
+        data["当前采集时间"] = [format_beijing(value) for value in data["当前采集时间"]]
+    if "对比间隔小时" in data:
+        data["对比间隔"] = [f"{float(value):g} 小时" for value in data["对比间隔小时"]]
+        data = data.drop(columns=["对比间隔小时"])
     return data
 
 
@@ -228,12 +278,21 @@ if st.button("刷新数据", type="secondary"):
     query.clear()
     st.rerun()
 
-overview, rankings, runs, sources = st.tabs(["最新榜单", "榜单快照", "采集记录", "数据源状态"])
+overview, changes, rankings, runs, sources = st.tabs(["最新榜单", "排名变化", "榜单快照", "采集记录", "数据源状态"])
 
 with overview:
     st.subheader("最新榜单快照")
     render_latest_rankings(query(LATEST_RANKINGS_SQL))
     st.info("排名变化将在同一游戏、同一榜单的两次快照相隔至少 12 小时后显示。")
+
+with changes:
+    st.subheader("排名变化分析")
+    change_rows = query(RANKING_CHANGES_SQL)
+    if change_rows:
+        st.caption("仅对同一游戏、同一热门榜且相隔至少 12 小时的两次真实快照进行比较；更小的排名数字代表上升。")
+        st.dataframe(display_frame(change_rows), use_container_width=True, hide_index=True)
+    else:
+        st.info("尚无满足“相隔至少 12 小时”的可比快照；下一次定时采集完成后将自动显示。")
 
 with rankings:
     st.subheader("榜单快照历史")
