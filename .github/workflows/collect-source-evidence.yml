@@ -1,6 +1,9 @@
 name: Collect approved source evidence
 
 on:
+  # UTC 00:00 / 12:00 = 北京时间 08:00 / 20:00；GitHub 可能因队列略有延迟。
+  schedule:
+    - cron: "0 0,12 * * *"
   workflow_dispatch:
     inputs:
       source:
@@ -21,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: source-collection-${{ inputs.source }}
+  group: source-collection-${{ inputs.source || 'taptap_cn' }}
   cancel-in-progress: false
 
 jobs:
@@ -31,6 +34,8 @@ jobs:
     env:
       PYTHONPATH: src
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      COLLECTION_SOURCE: ${{ inputs.source || 'taptap_cn' }}
+      COLLECTION_LIMIT: ${{ inputs.limit || '10' }}
     steps:
       - name: Check out the selected revision
         uses: actions/checkout@v5
@@ -58,13 +63,10 @@ jobs:
       - name: Collect a low-frequency public-page sample
         shell: bash
         run: |
-          python scripts/sample_sources.py --source "${{ inputs.source }}" --limit "${{ inputs.limit }}"
+          python scripts/sample_sources.py --source "$COLLECTION_SOURCE" --limit "$COLLECTION_LIMIT"
           evidence_file=$(ls -t artifacts/source-evidence/sample-*.json | head -n 1)
           echo "EVIDENCE_FILE=$evidence_file" >> "$GITHUB_ENV"
 
       - name: Persist evidence and ranking snapshots
         shell: bash
-        run: python scripts/persist_evidence.py "$EVIDENCE_FILE" --source "${{ inputs.source }}"
-
-# Intentionally no `schedule` trigger. Add one only after at least one manual
-# GitHub-hosted run is reviewed for access stability and data quality.
+        run: python scripts/persist_evidence.py "$EVIDENCE_FILE" --source "$COLLECTION_SOURCE"
