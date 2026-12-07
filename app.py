@@ -58,42 +58,59 @@ select
 """
 
 LATEST_RANKINGS_SQL = """
-select distinct on (rs.source_game_id, rs.list_key)
+with latest_run as (
+  select id
+  from public.ingest_run
+  where source_key = 'taptap_cn' and status = 'completed'
+  order by finished_at desc, started_at desc
+  limit 1
+), latest as (
+  select rs.source_game_id, rs.list_key, rs.rank_position, rs.score_raw, rs.platform_raw,
+    rs.description_raw, rs.download_action_raw, rs.is_test, rs.is_new, rs.metric_value_raw,
+    rs.observed_at, rs.ingest_run_id
+  from public.ranking_snapshot rs
+  join latest_run on latest_run.id = rs.ingest_run_id
+  where rs.list_key = '热门榜'
+)
+select
   ds.display_name as 来源,
   evidence.extracted_raw ->> 'name_raw' as 解析名称,
   sg.title_raw as 标题原文,
-  rs.list_name_raw as 榜单,
-  rs.is_new as 新上榜,
-  rs.rank_position as 当前排名,
-  rs.score_raw as 游戏评分,
-  rs.platform_raw as 端,
-  rs.description_raw as 说明,
-  rs.download_action_raw as 下载按钮文案,
-  rs.is_test as 测试版,
-  rs.metric_value_raw as 页面热度原文,
-  rs.observed_at as 采集时间,
+  latest.rank_position as 排名,
+  latest.score_raw as 评分,
+  latest.platform_raw as 端,
+  latest.description_raw as 说明,
+  latest.download_action_raw as _下载按钮文案,
+  latest.is_test as _测试版,
+  latest.metric_value_raw as 数据,
+  latest.observed_at as 采集时间,
+  latest.is_new as 新上榜,
   sg.detail_url as 原始链接
-from public.ranking_snapshot rs
-join public.source_game sg on sg.id = rs.source_game_id
+from latest
+join public.source_game sg on sg.id = latest.source_game_id
 join public.data_source ds on ds.source_key = sg.source_key
 left join lateral (
   select se.extracted_raw
   from public.source_evidence se
-  where se.ingest_run_id = rs.ingest_run_id and se.source_game_id = rs.source_game_id
+  where se.ingest_run_id = latest.ingest_run_id and se.source_game_id = latest.source_game_id
   order by se.fetched_at desc
   limit 1
 ) evidence on true
-where rs.list_key = '热门榜'
-order by rs.source_game_id, rs.list_key, rs.observed_at desc, rs.created_at desc
+order by latest.rank_position asc
 """
 
 RANKING_CHANGES_SQL = """
-with latest as (
-  select distinct on (rs.source_game_id, rs.list_key)
-    rs.id, rs.source_game_id, rs.list_key, rs.list_name_raw, rs.rank_position, rs.observed_at, rs.ingest_run_id
+with latest_run as (
+  select id
+  from public.ingest_run
+  where source_key = 'taptap_cn' and status = 'completed'
+  order by finished_at desc, started_at desc
+  limit 1
+), latest as (
+  select rs.id, rs.source_game_id, rs.list_key, rs.list_name_raw, rs.rank_position, rs.observed_at, rs.ingest_run_id
   from public.ranking_snapshot rs
+  join latest_run on latest_run.id = rs.ingest_run_id
   where rs.list_key = '热门榜'
-  order by rs.source_game_id, rs.list_key, rs.observed_at desc, rs.created_at desc
 )
 select
   ds.display_name as 来源,
@@ -215,24 +232,38 @@ def display_bool(value: object, true_text: str) -> str:
     return true_text if str(value).lower() in {"true", "1"} else "—"
 
 
+def stage_and_launch_time(row: pd.Series) -> tuple[str, str]:
+    """Classify only from observed card/detail text; never infer an absolute date."""
+    description = str(row.get("说明") or "")
+    action = str(row.get("_下载按钮文案") or "")
+    is_test = str(row.get("_测试版") or "").lower() in {"true", "1"}
+    if is_test or "测试" in description or action == "试玩":
+        return "测试", "—"
+    if "版本更新" in description:
+        return "版本更新", "—"
+    if "首发" in description or "上线" in description:
+        return "发布", description
+    return "发布", "—"
+
+
 def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     data = display_frame(rows)
     if data.empty:
         st.info("暂无真实榜单快照。")
         return
+    data[["阶段", "上线时间"]] = data.apply(stage_and_launch_time, axis=1, result_type="expand")
     body = "".join(
         "<tr>"
         f"<td>{escape(str(row['来源']))}</td>"
         f"<td>{display_bool(row['新上榜'], 'NEW!')}</td>"
         f"<td>{escape(str(row['游戏名称']))}</td>"
-        f"<td>{escape(str(row['榜单']))}</td>"
-        f"<td class='center'>{escape(str(row['当前排名']))}</td>"
-        f"<td class='center'>{escape(str(row['游戏评分'] or '暂无'))}</td>"
+        f"<td class='center'>{escape(str(row['排名']))}</td>"
+        f"<td class='center'>{escape(str(row['评分'] or '暂无'))}</td>"
         f"<td>{escape(str(row['端'] or '移动'))}</td>"
+        f"<td>{escape(str(row['阶段']))}</td>"
+        f"<td>{escape(str(row['上线时间']))}</td>"
         f"<td>{escape(str(row['说明'] or '暂无'))}</td>"
-        f"<td>{escape(str(row['下载按钮文案'] or '暂无'))}</td>"
-        f"<td>{display_bool(row['测试版'], '测试')}</td>"
-        f"<td class='center'>{escape(str(row['页面热度原文'] or '暂无'))}</td>"
+        f"<td class='center'>{escape(str(row['数据'] or '暂无'))}</td>"
         f"<td>{escape(str(row['采集时间']))}</td>"
         f"<td><a href='{escape(safe_link(row['原始链接']), quote=True)}' target='_blank' rel='noopener noreferrer'>查看来源</a></td>"
         "</tr>"
@@ -240,8 +271,8 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     )
     st.markdown(
         """<style>
-        .hotspot-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; white-space: nowrap; }
-        .hotspot-table th, .hotspot-table td { border: 1px solid #31363a; padding: 0.55rem; text-align: center; vertical-align: middle; }
+        .hotspot-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; white-space: nowrap; }
+        .hotspot-table th, .hotspot-table td { border: 1px solid #31363a; padding: 0.36rem 0.42rem; text-align: center; vertical-align: middle; }
         .hotspot-table th { background: #1b2226; color: #d9e2dd; }
         .hotspot-table .center { text-align: center; }
         .hotspot-table a { color: #57c7ff; }
@@ -251,9 +282,9 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     )
     st.markdown(
         """<table class='hotspot-table'><thead><tr>
-        <th>来源</th><th>新上榜</th><th>游戏名称</th><th>榜单</th><th>当前排名</th>
-        <th>游戏评分</th><th>端</th><th>说明</th><th>下载按钮文案</th><th>测试版</th>
-        <th>页面热度原文 <span class='field-help' title='TapTap国内该字段数据为：下载' aria-label='TapTap国内该字段数据为：下载'>?</span></th><th>采集时间（北京时间）</th><th>原始链接</th>
+        <th>来源</th><th>新上榜</th><th>游戏名</th><th>排名</th><th>评分</th><th>端</th>
+        <th>阶段</th><th>上线时间</th><th>说明</th>
+        <th>数据 <span class='field-help' title='TapTap国内该字段数据为：下载' aria-label='TapTap国内该字段数据为：下载'>?</span></th><th>采集时间（北京时间）</th><th>原链接</th>
         </tr></thead><tbody>""" + body + "</tbody></table>",
         unsafe_allow_html=True,
     )
