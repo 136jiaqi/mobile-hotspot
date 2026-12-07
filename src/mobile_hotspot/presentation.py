@@ -8,6 +8,9 @@ from zoneinfo import ZoneInfo
 
 
 BEIJING = ZoneInfo("Asia/Shanghai")
+TIME_HINT = re.compile(
+    r"(?:今天|今日|明天|明日|昨天|\d+\s*天前|\d{1,2}月\d{1,2}日|\d{4}[-/]\d{1,2}[-/]\d{1,2})"
+)
 
 
 def display_game_name(name_raw: str | None, title_raw: str | None) -> str:
@@ -24,3 +27,17 @@ def format_beijing(value: datetime | None) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=ZoneInfo("UTC"))
     return value.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def stage_and_time(description: str | None, download_action: str | None, is_test: object) -> tuple[str, str]:
+    """Classify an observed card and retain its matching observed time text only."""
+    detail = (description or "").strip()
+    action = (download_action or "").strip()
+    test_flag = str(is_test).lower() in {"true", "1"}
+    if test_flag or "测试" in detail or "公测" in detail or action == "试玩":
+        stage = "测试"
+    elif "版本更新" in detail:
+        stage = "版本更新"
+    else:
+        stage = "发布"
+    return stage, detail if TIME_HINT.search(detail) else "—"

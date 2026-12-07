@@ -14,7 +14,7 @@ import pandas as pd
 import psycopg
 import streamlit as st
 from dotenv import load_dotenv
-from mobile_hotspot.presentation import display_game_name, format_beijing
+from mobile_hotspot.presentation import display_game_name, format_beijing, stage_and_time
 
 
 st.set_page_config(page_title="移动游戏热点发现", page_icon="🎮", layout="wide")
@@ -84,7 +84,6 @@ select
   latest.is_test as _测试版,
   latest.metric_value_raw as 数据,
   latest.observed_at as 采集时间,
-  latest.is_new as 新上榜,
   previous.rank_position - latest.rank_position as 名次变化,
   case
     when previous.rank_position is null then '暂无历史'
@@ -248,31 +247,17 @@ def display_bool(value: object, true_text: str) -> str:
     return true_text if str(value).lower() in {"true", "1"} else "—"
 
 
-def stage_and_launch_time(row: pd.Series) -> tuple[str, str]:
-    """Classify only from observed card/detail text; never infer an absolute date."""
-    description = str(row.get("说明") or "")
-    action = str(row.get("_下载按钮文案") or "")
-    is_test = str(row.get("_测试版") or "").lower() in {"true", "1"}
-    if is_test or "测试" in description or action == "试玩":
-        return "测试", "—"
-    if "版本更新" in description:
-        return "版本更新", "—"
-    if "首发" in description or "上线" in description:
-        return "发布", description
-    return "发布", "—"
-
-
 def trend_cell(row: pd.Series) -> str:
     """Render a trend only when an evidence-qualified comparison exists."""
     trend = str(row.get("趋势") or "暂无历史")
     change = row.get("名次变化")
     if trend == "上升" and change is not None:
-        return f"<span class='trend-up'>↑ +{int(change)}</span>"
+        return f"<span class='trend-up'>↑{int(change)}</span>"
     if trend == "下降" and change is not None:
-        return f"<span class='trend-down'>↓ -{abs(int(change))}</span>"
+        return f"<span class='trend-down'>↓{abs(int(change))}</span>"
     if trend == "持平":
-        return "<span class='trend-stable'>— 持平</span>"
-    return "<span class='trend-unknown'>— 暂无历史</span>"
+        return "<span class='trend-stable'>-</span>"
+    return "<span class='trend-unknown'>NEW!</span>"
 
 
 def render_latest_rankings(rows: list[dict[str, object]]) -> None:
@@ -280,11 +265,14 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     if data.empty:
         st.info("暂无真实榜单快照。")
         return
-    data[["阶段", "上线时间"]] = data.apply(stage_and_launch_time, axis=1, result_type="expand")
+    data[["阶段", "上线时间"]] = data.apply(
+        lambda row: stage_and_time(row["说明"], row["_下载按钮文案"], row["_测试版"]),
+        axis=1,
+        result_type="expand",
+    )
     body = "".join(
         "<tr>"
         f"<td>{escape(str(row['来源']))}</td>"
-        f"<td>{display_bool(row['新上榜'], 'NEW!')}</td>"
         f"<td>{escape(str(row['游戏名称']))}</td>"
         f"<td class='center'>{escape(str(row['排名']))}</td>"
         f"<td>{trend_cell(row)}</td>"
@@ -315,7 +303,7 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     )
     st.markdown(
         """<table class='hotspot-table'><thead><tr>
-        <th>来源</th><th>新上榜</th><th>游戏名</th><th>排名</th><th>趋势</th><th>评分</th><th>端</th>
+        <th>来源</th><th>游戏名</th><th>排名</th><th>趋势</th><th>评分</th><th>端</th>
         <th>阶段</th><th>上线时间</th><th>说明</th>
         <th>数据 <span class='field-help' title='TapTap国内该字段数据为：下载' aria-label='TapTap国内该字段数据为：下载'>?</span></th><th>采集时间（北京时间）</th><th>原链接</th>
         </tr></thead><tbody>""" + body + "</tbody></table>",
