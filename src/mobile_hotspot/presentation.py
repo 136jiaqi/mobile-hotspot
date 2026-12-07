@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -51,3 +52,23 @@ def stage_and_time(
     if stage == "版本更新":
         return stage, updated_at or "—"
     return stage, launch_date or "—"
+
+
+def prioritized_game_types(value: object) -> list[str]:
+    """Return detail-page tags, prioritizing single/multiplayer/offline modes."""
+    if isinstance(value, str):
+        try:
+            raw = json.loads(value)
+        except json.JSONDecodeError:
+            raw = []
+    else:
+        raw = value
+    if not isinstance(raw, list):
+        return []
+    tags: list[str] = []
+    for item in raw:
+        tag = item.strip() if isinstance(item, str) else ""
+        if tag and tag not in tags:
+            tags.append(tag)
+    preferred = [tag for tag in tags if any(keyword in tag for keyword in ("单人", "多人", "单机"))]
+    return preferred + [tag for tag in tags if tag not in preferred]

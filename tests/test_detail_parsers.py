@@ -17,6 +17,7 @@ class DetailParserTests(unittest.TestCase):
         self.assertEqual(actual["fields_raw"]["rank_position_raw"], "1")
         self.assertEqual(actual["fields_raw"]["follower_count_raw"], "201 万")
         self.assertEqual(actual["fields_raw"]["launch_date_raw"], "2026-12-04")
+        self.assertEqual(actual["fields_raw"]["game_types_raw"], ["模拟经营", "多人联机", "3D"])
 
     def test_7723_preserves_only_present_fields(self) -> None:
         html = (FIXTURES / "7723_detail.html").read_text(encoding="utf-8")

@@ -41,8 +41,8 @@ def _source_id(source: str, url: str) -> str | None:
     return match.group(1) if match else None
 
 
-def _taptap_fields(text: str) -> dict[str, str]:
-    fields: dict[str, str] = {}
+def _taptap_fields(soup: BeautifulSoup, text: str) -> dict[str, object]:
+    fields: dict[str, object] = {}
     rank = re.search(r"([\u4e00-\u9fffA-Za-z]+榜)\s*#\s*(\d+)", text)
     if rank:
         fields["list_name_raw"] = rank.group(1)
@@ -55,6 +55,13 @@ def _taptap_fields(text: str) -> dict[str, str]:
             value = _first(label + r"\s*(\d{4}-\d{2}-\d{2}|[0-9][0-9.,]*\s*[万亿]?(?:\s*(?:MB|GB))?)", text)
             if value:
                 fields[key] = value
+    tags: list[str] = []
+    for tag in soup.select(".app-aside-overview__tag:not(.app-aside-overview__tag--measure)"):
+        value = _compact(tag.get_text(" ", strip=True))
+        if value and value not in tags:
+            tags.append(value)
+    if tags:
+        fields["game_types_raw"] = tags
     return fields
 
 
@@ -70,7 +77,7 @@ def parse_detail(source: str, url: str, html: str) -> dict[str, object]:
     soup = BeautifulSoup(html, "html.parser")
     text = _compact(soup.get_text(" ", strip=True))
     title = _title(soup)
-    fields: dict[str, str] = _taptap_fields(text) if source == "taptap_cn" else _7723_fields(text)
+    fields: dict[str, object] = _taptap_fields(soup, text) if source == "taptap_cn" else _7723_fields(text)
     return {
         "source_game_id": _source_id(source, url),
         "source_url": url,

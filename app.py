@@ -14,7 +14,7 @@ import pandas as pd
 import psycopg
 import streamlit as st
 from dotenv import load_dotenv
-from mobile_hotspot.presentation import display_game_name, format_beijing, stage_and_time
+from mobile_hotspot.presentation import display_game_name, format_beijing, prioritized_game_types, stage_and_time
 
 
 st.set_page_config(page_title="移动游戏热点发现", page_icon="🎮", layout="wide")
@@ -84,6 +84,7 @@ select
   latest.is_test as _测试版,
   evidence.extracted_raw -> 'fields_raw' ->> 'launch_date_raw' as _详情页上线日期,
   evidence.extracted_raw -> 'fields_raw' ->> 'updated_at_raw' as _详情页最近更新日期,
+  evidence.extracted_raw -> 'fields_raw' ->> 'game_types_raw' as _类型标签,
   latest.metric_value_raw as 数据,
   latest.observed_at as 采集时间,
   previous.rank_position - latest.rank_position as 名次变化,
@@ -262,6 +263,14 @@ def trend_cell(row: pd.Series) -> str:
     return "<span class='trend-unknown'>NEW!</span>"
 
 
+def game_types_cell(value: object) -> str:
+    tags = prioritized_game_types(value)
+    if not tags:
+        return "—"
+    visible = " ".join(f"<span class='type-tag'>{escape(tag)}</span>" for tag in tags[:3])
+    return f"<span title='{escape('、'.join(tags), quote=True)}'>{visible}</span>"
+
+
 def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     data = display_frame(rows)
     if data.empty:
@@ -286,6 +295,7 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
         f"<td>{trend_cell(row)}</td>"
         f"<td class='center'>{escape(str(row['评分'] or '暂无'))}</td>"
         f"<td>{escape(str(row['端'] or '移动'))}</td>"
+        f"<td>{game_types_cell(row['_类型标签'])}</td>"
         f"<td>{escape(str(row['阶段']))}</td>"
         f"<td>{escape(str(row['上线时间']))}</td>"
         f"<td>{escape(str(row['说明'] or '暂无'))}</td>"
@@ -305,13 +315,14 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
         .hotspot-table .trend-up { color: #ff6b6b; font-weight: 700; }
         .hotspot-table .trend-down { color: #52d08b; font-weight: 700; }
         .hotspot-table .trend-stable, .hotspot-table .trend-unknown { color: #a8b2ad; }
+        .hotspot-table .type-tag { display: inline-block; margin: 0.05rem; padding: 0.06rem 0.26rem; border: 1px solid #4e5b55; border-radius: 0.25rem; color: #d7e6df; }
         .hotspot-table .field-help { display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem; margin-left: 0.2rem; border: 1px solid #8d9893; border-radius: 50%; color: #c5d1cc; cursor: help; font-size: 0.72rem; }
         </style>""",
         unsafe_allow_html=True,
     )
     st.markdown(
         """<table class='hotspot-table'><thead><tr>
-        <th>来源</th><th>游戏名</th><th>排名</th><th>趋势</th><th>评分</th><th>端</th>
+        <th>来源</th><th>游戏名</th><th>排名</th><th>趋势</th><th>评分</th><th>端</th><th>类型</th>
         <th>阶段</th><th>上线时间</th><th>说明</th>
         <th>数据 <span class='field-help' title='TapTap国内该字段数据为：下载' aria-label='TapTap国内该字段数据为：下载'>?</span></th><th>采集时间（北京时间）</th><th>原链接</th>
         </tr></thead><tbody>""" + body + "</tbody></table>",

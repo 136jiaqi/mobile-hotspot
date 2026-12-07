@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import unittest
 
-from mobile_hotspot.presentation import display_game_name, format_beijing, stage_and_time
+from mobile_hotspot.presentation import display_game_name, format_beijing, prioritized_game_types, stage_and_time
 
 
 class PresentationTests(unittest.TestCase):
@@ -35,3 +35,7 @@ class PresentationTests(unittest.TestCase):
 
     def test_handles_missing_detail_dates(self) -> None:
         self.assertEqual(stage_and_time("休闲 横屏", "下载", False, None, float("nan")), ("发布", "—"))
+
+    def test_prioritizes_play_mode_tags_before_other_types(self) -> None:
+        actual = prioritized_game_types('["RPG", "3D", "多人联机", "单机", "冒险"]')
+        self.assertEqual(actual, ["多人联机", "单机", "RPG", "3D", "冒险"])
