@@ -85,6 +85,13 @@ select
   latest.metric_value_raw as 数据,
   latest.observed_at as 采集时间,
   latest.is_new as 新上榜,
+  previous.rank_position - latest.rank_position as 名次变化,
+  case
+    when previous.rank_position is null then '暂无历史'
+    when previous.rank_position > latest.rank_position then '上升'
+    when previous.rank_position < latest.rank_position then '下降'
+    else '持平'
+  end as 趋势,
   sg.detail_url as 原始链接
 from latest
 join public.source_game sg on sg.id = latest.source_game_id
@@ -96,6 +103,15 @@ left join lateral (
   order by se.fetched_at desc
   limit 1
 ) evidence on true
+left join lateral (
+  select rs.rank_position
+  from public.ranking_snapshot rs
+  where rs.source_game_id = latest.source_game_id
+    and rs.list_key = latest.list_key
+    and rs.observed_at <= latest.observed_at - interval '12 hours'
+  order by rs.observed_at desc, rs.created_at desc
+  limit 1
+) previous on true
 order by latest.rank_position asc
 """
 
@@ -246,6 +262,19 @@ def stage_and_launch_time(row: pd.Series) -> tuple[str, str]:
     return "发布", "—"
 
 
+def trend_cell(row: pd.Series) -> str:
+    """Render a trend only when an evidence-qualified comparison exists."""
+    trend = str(row.get("趋势") or "暂无历史")
+    change = row.get("名次变化")
+    if trend == "上升" and change is not None:
+        return f"<span class='trend-up'>↑ +{int(change)}</span>"
+    if trend == "下降" and change is not None:
+        return f"<span class='trend-down'>↓ -{abs(int(change))}</span>"
+    if trend == "持平":
+        return "<span class='trend-stable'>— 持平</span>"
+    return "<span class='trend-unknown'>— 暂无历史</span>"
+
+
 def render_latest_rankings(rows: list[dict[str, object]]) -> None:
     data = display_frame(rows)
     if data.empty:
@@ -258,6 +287,7 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
         f"<td>{display_bool(row['新上榜'], 'NEW!')}</td>"
         f"<td>{escape(str(row['游戏名称']))}</td>"
         f"<td class='center'>{escape(str(row['排名']))}</td>"
+        f"<td>{trend_cell(row)}</td>"
         f"<td class='center'>{escape(str(row['评分'] or '暂无'))}</td>"
         f"<td>{escape(str(row['端'] or '移动'))}</td>"
         f"<td>{escape(str(row['阶段']))}</td>"
@@ -276,13 +306,16 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
         .hotspot-table th { background: #1b2226; color: #d9e2dd; }
         .hotspot-table .center { text-align: center; }
         .hotspot-table a { color: #57c7ff; }
+        .hotspot-table .trend-up { color: #ff6b6b; font-weight: 700; }
+        .hotspot-table .trend-down { color: #52d08b; font-weight: 700; }
+        .hotspot-table .trend-stable, .hotspot-table .trend-unknown { color: #a8b2ad; }
         .hotspot-table .field-help { display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem; margin-left: 0.2rem; border: 1px solid #8d9893; border-radius: 50%; color: #c5d1cc; cursor: help; font-size: 0.72rem; }
         </style>""",
         unsafe_allow_html=True,
     )
     st.markdown(
         """<table class='hotspot-table'><thead><tr>
-        <th>来源</th><th>新上榜</th><th>游戏名</th><th>排名</th><th>评分</th><th>端</th>
+        <th>来源</th><th>新上榜</th><th>游戏名</th><th>排名</th><th>趋势</th><th>评分</th><th>端</th>
         <th>阶段</th><th>上线时间</th><th>说明</th>
         <th>数据 <span class='field-help' title='TapTap国内该字段数据为：下载' aria-label='TapTap国内该字段数据为：下载'>?</span></th><th>采集时间（北京时间）</th><th>原链接</th>
         </tr></thead><tbody>""" + body + "</tbody></table>",
