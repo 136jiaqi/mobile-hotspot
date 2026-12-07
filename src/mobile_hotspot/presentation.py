@@ -37,8 +37,10 @@ def stage_and_time(
     detail_updated_at: str | None,
 ) -> tuple[str, str]:
     """Classify a card and use only the matching date visible on its detail page."""
-    detail = (description or "").strip()
-    action = (download_action or "").strip()
+    detail = description.strip() if isinstance(description, str) else ""
+    action = download_action.strip() if isinstance(download_action, str) else ""
+    launch_date = detail_launch_date.strip() if isinstance(detail_launch_date, str) else ""
+    updated_at = detail_updated_at.strip() if isinstance(detail_updated_at, str) else ""
     test_flag = str(is_test).lower() in {"true", "1"}
     if test_flag or "测试" in detail or "公测" in detail or action == "试玩":
         stage = "测试"
@@ -47,5 +49,5 @@ def stage_and_time(
     else:
         stage = "发布"
     if stage == "版本更新":
-        return stage, (detail_updated_at or "").strip() or "—"
-    return stage, (detail_launch_date or "").strip() or "—"
+        return stage, updated_at or "—"
+    return stage, launch_date or "—"

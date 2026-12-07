@@ -32,3 +32,6 @@ class PresentationTests(unittest.TestCase):
             stage_and_time("5天前新版本更新", "下载", False, "2025-07-01", "2026-12-01"),
             ("版本更新", "2026-12-01"),
         )
+
+    def test_handles_missing_detail_dates(self) -> None:
+        self.assertEqual(stage_and_time("休闲 横屏", "下载", False, None, float("nan")), ("发布", "—"))
