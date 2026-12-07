@@ -82,6 +82,8 @@ select
   latest.description_raw as 说明,
   latest.download_action_raw as _下载按钮文案,
   latest.is_test as _测试版,
+  evidence.extracted_raw -> 'fields_raw' ->> 'launch_date_raw' as _详情页上线日期,
+  evidence.extracted_raw -> 'fields_raw' ->> 'updated_at_raw' as _详情页最近更新日期,
   latest.metric_value_raw as 数据,
   latest.observed_at as 采集时间,
   previous.rank_position - latest.rank_position as 名次变化,
@@ -266,7 +268,13 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
         st.info("暂无真实榜单快照。")
         return
     data[["阶段", "上线时间"]] = data.apply(
-        lambda row: stage_and_time(row["说明"], row["_下载按钮文案"], row["_测试版"]),
+        lambda row: stage_and_time(
+            row["说明"],
+            row["_下载按钮文案"],
+            row["_测试版"],
+            row["_详情页上线日期"],
+            row["_详情页最近更新日期"],
+        ),
         axis=1,
         result_type="expand",
     )

@@ -29,8 +29,14 @@ def format_beijing(value: datetime | None) -> str:
     return value.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def stage_and_time(description: str | None, download_action: str | None, is_test: object) -> tuple[str, str]:
-    """Classify an observed card and retain its matching observed time text only."""
+def stage_and_time(
+    description: str | None,
+    download_action: str | None,
+    is_test: object,
+    detail_launch_date: str | None,
+    detail_updated_at: str | None,
+) -> tuple[str, str]:
+    """Classify a card and use only the matching date visible on its detail page."""
     detail = (description or "").strip()
     action = (download_action or "").strip()
     test_flag = str(is_test).lower() in {"true", "1"}
@@ -40,4 +46,6 @@ def stage_and_time(description: str | None, download_action: str | None, is_test
         stage = "版本更新"
     else:
         stage = "发布"
-    return stage, detail if TIME_HINT.search(detail) else "—"
+    if stage == "版本更新":
+        return stage, (detail_updated_at or "").strip() or "—"
+    return stage, (detail_launch_date or "").strip() or "—"

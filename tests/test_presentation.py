@@ -15,11 +15,20 @@ class PresentationTests(unittest.TestCase):
         value = datetime(2026, 12, 3, 0, 40, 33, tzinfo=timezone.utc)
         self.assertEqual(format_beijing(value), "2026-12-03 08:40:33")
 
-    def test_keeps_observed_release_time_text(self) -> None:
-        self.assertEqual(stage_and_time("3天前首发", "下载", False), ("发布", "3天前首发"))
+    def test_uses_detail_page_release_date(self) -> None:
+        self.assertEqual(
+            stage_and_time("3天前首发", "下载", False, "2026-12-04", "2026-12-01"),
+            ("发布", "2026-12-04"),
+        )
 
-    def test_keeps_observed_test_time_text(self) -> None:
-        self.assertEqual(stage_and_time("12月14日全球公测", "试玩", True), ("测试", "12月14日全球公测"))
+    def test_uses_detail_page_test_start_date(self) -> None:
+        self.assertEqual(
+            stage_and_time("休闲 横屏", "试玩", True, "2026-12-14", None),
+            ("测试", "2026-12-14"),
+        )
 
-    def test_keeps_observed_update_time_text(self) -> None:
-        self.assertEqual(stage_and_time("5天前新版本更新", "下载", False), ("版本更新", "5天前新版本更新"))
+    def test_uses_detail_page_update_date(self) -> None:
+        self.assertEqual(
+            stage_and_time("5天前新版本更新", "下载", False, "2025-07-01", "2026-12-01"),
+            ("版本更新", "2026-12-01"),
+        )
