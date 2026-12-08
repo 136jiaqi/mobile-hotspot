@@ -85,6 +85,8 @@ select
   evidence.extracted_raw -> 'fields_raw' ->> 'launch_date_raw' as _详情页上线日期,
   evidence.extracted_raw -> 'fields_raw' ->> 'updated_at_raw' as _详情页最近更新日期,
   evidence.extracted_raw -> 'fields_raw' ->> 'game_types_raw' as _类型标签,
+  evidence.extracted_raw -> 'fields_raw' ->> 'region_raw' as _区服地区,
+  evidence.extracted_raw -> 'fields_raw' ->> 'follower_count_raw' as _追随者数,
   latest.metric_value_raw as 数据,
   latest.observed_at as 采集时间,
   previous.rank_position - latest.rank_position as 名次变化,
@@ -284,7 +286,7 @@ def game_types_cell(value: object) -> str:
     return f"<span title='{escape('、'.join(tags), quote=True)}'>{visible}{overflow}</span>"
 
 
-def render_latest_rankings(rows: list[dict[str, object]], metric_help: str) -> None:
+def render_latest_rankings(rows: list[dict[str, object]], metric_help: str, overseas: bool = False) -> None:
     data = display_frame(rows)
     if data.empty:
         st.info("暂无真实榜单快照。")
@@ -304,6 +306,8 @@ def render_latest_rankings(rows: list[dict[str, object]], metric_help: str) -> N
         "<tr>"
         f"<td>{escape(str(row['来源']))}</td>"
         f"<td>{escape(str(row['游戏名称']))}</td>"
+        + (f"<td>{escape(display_text(row['_区服地区'], '—'))}</td>" if overseas else "")
+        +
         f"<td class='center'>{escape(str(row['排名']))}</td>"
         f"<td>{trend_cell(row)}</td>"
         f"<td class='center'>{escape(display_text(row['评分']))}</td>"
@@ -313,6 +317,8 @@ def render_latest_rankings(rows: list[dict[str, object]], metric_help: str) -> N
         f"<td>{escape(str(row['上线时间']))}</td>"
         f"<td>{escape(display_text(row['说明']))}</td>"
         f"<td class='center'>{escape(display_text(row['数据']))}</td>"
+        + (f"<td class='center'>{escape(display_text(row['_追随者数'], '—'))}</td>" if overseas else "")
+        +
         f"<td>{escape(str(row['采集时间']))}</td>"
         f"<td><a href='{escape(safe_link(row['原始链接']), quote=True)}' target='_blank' rel='noopener noreferrer'>查看来源</a></td>"
         "</tr>"
@@ -334,12 +340,18 @@ def render_latest_rankings(rows: list[dict[str, object]], metric_help: str) -> N
         </style>""",
         unsafe_allow_html=True,
     )
+    metric_label = "下载数" if overseas else "数据"
+    headers = (
+        "<th>来源</th><th>游戏名</th>"
+        + ("<th>区服/地区</th>" if overseas else "")
+        + "<th>排名</th><th>趋势</th><th>评分</th><th>端</th><th>类型</th>"
+        + "<th>阶段</th><th>上线时间</th><th>说明</th>"
+        + f"<th>{metric_label} <span class='field-help' title='{escape(metric_help, quote=True)}' aria-label='{metric_label}字段说明'>?</span></th>"
+        + ("<th>Follows</th>" if overseas else "")
+        + "<th>采集时间（北京时间）</th><th>原链接</th>"
+    )
     st.markdown(
-        """<table class='hotspot-table'><thead><tr>
-        <th>来源</th><th>游戏名</th><th>排名</th><th>趋势</th><th>评分</th><th>端</th><th>类型</th>
-        <th>阶段</th><th>上线时间</th><th>说明</th>
-        <th>数据 <span class='field-help' title='""" + escape(metric_help, quote=True) + """' aria-label='数据字段说明'>?</span></th><th>采集时间（北京时间）</th><th>原链接</th>
-        </tr></thead><tbody>""" + body + "</tbody></table>",
+        f"<table class='hotspot-table'><thead><tr>{headers}</tr></thead><tbody>{body}</tbody></table>",
         unsafe_allow_html=True,
     )
 
@@ -360,7 +372,11 @@ with domestic:
 
 with overseas:
     st.subheader("海外热点")
-    render_latest_rankings(query(OVERSEAS_RANKINGS_SQL), "TapTap国际排行榜公开页暂未展示可直接采集的下载字段。")
+    render_latest_rankings(
+        query(OVERSEAS_RANKINGS_SQL),
+        "TapTap 国际游戏详情页 About the Game 中展示的 Downloads。",
+        overseas=True,
+    )
 
 st.divider()
 if "show_data_details" not in st.session_state:

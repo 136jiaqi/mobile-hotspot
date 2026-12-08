@@ -15,6 +15,8 @@ class TapTapGlobalRankingParserTests(unittest.TestCase):
         self.assertEqual(actual["list_name_raw"], "Top Charts")
         self.assertEqual(actual["rank_position_raw"], "1")
         self.assertEqual(actual["rating_raw"], "8.8")
+        self.assertEqual(actual["region_raw"], "Global")
+        self.assertEqual(actual["platform_raw"], "Android/iOS/Windows")
         self.assertEqual(actual["game_types_raw"], ["Racing", "Simulation", "Arcade"])
 
     def test_extracts_global_detail_title_rating_and_types(self) -> None:
@@ -24,3 +26,7 @@ class TapTapGlobalRankingParserTests(unittest.TestCase):
         self.assertEqual(actual["name_raw"], "Need for Speed No Limits")
         self.assertEqual(actual["fields_raw"]["rating_raw"], "8.8")
         self.assertEqual(actual["fields_raw"]["game_types_raw"], ["Racing", "Simulation", "Multiplayer"])
+        self.assertEqual(actual["fields_raw"]["follower_count_raw"], "1.7M")
+        self.assertEqual(actual["fields_raw"]["download_or_heat_raw"], "1.6M")
+        self.assertEqual(actual["fields_raw"]["launch_date_raw"], "06/14/2012")
+        self.assertEqual(actual["fields_raw"]["updated_at_raw"], "01/07/2026")

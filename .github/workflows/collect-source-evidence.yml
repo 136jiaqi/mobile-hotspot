@@ -16,7 +16,7 @@ on:
           - taptap_global
           - "7723"
       limit:
-        description: Maximum detail pages for this manual run (TapTap 热门榜默认前 10，范围 1 到 20)
+        description: Maximum detail pages for this manual run (海外热点固定采集前 25，其他来源范围 1 到 25)
         required: true
         default: "10"
         type: string
@@ -64,7 +64,11 @@ jobs:
       - name: Collect a low-frequency public-page sample
         shell: bash
         run: |
-          python scripts/sample_sources.py --source "$COLLECTION_SOURCE" --limit "$COLLECTION_LIMIT"
+          if [ "$COLLECTION_SOURCE" = "taptap_global" ]; then
+            python scripts/sample_sources.py --source "$COLLECTION_SOURCE" --limit 25
+          else
+            python scripts/sample_sources.py --source "$COLLECTION_SOURCE" --limit "$COLLECTION_LIMIT"
+          fi
           evidence_file=$(ls -t artifacts/source-evidence/sample-*.json | head -n 1)
           echo "EVIDENCE_FILE=$evidence_file" >> "$GITHUB_ENV"
 

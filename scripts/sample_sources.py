@@ -1,6 +1,6 @@
 """Create a small, traceable evidence sample from approved public listing pages.
 
-The program is intentionally conservative: a maximum of 20 detail pages per
+The program is intentionally conservative: a maximum of 25 detail pages per
 source, one request at a time, and a pause between requests. It does not log
 in, solve challenges, access hidden endpoints, download files, or retry an
 access-control response. A source is stopped immediately on 401/403/429.
@@ -21,7 +21,7 @@ import requests
 from bs4 import BeautifulSoup
 from mobile_hotspot.parsers import discover_global_top_cards, discover_hot_cards, parse_detail
 
-MAX_DETAILS = 20
+MAX_DETAILS = 25
 REQUEST_DELAY_SECONDS = 2.0
 OUT_DIR = Path("artifacts/source-evidence")
 HEADERS = {
@@ -104,6 +104,26 @@ def listing_items(source: str, listing_response: requests.Response, config: dict
     return [{"source_url": url} for url in discover_urls(listing_response, config["detail_prefix"], limit)]
 
 
+def global_listing_items(
+    session: requests.Session,
+    first_listing: requests.Response,
+    config: dict[str, str],
+    limit: int,
+) -> list[dict[str, object]]:
+    """Collect consecutive public Top Charts pages until the requested limit."""
+    items = listing_items("taptap_global", first_listing, config, limit)
+    page = 2
+    while len(items) < limit:
+        time.sleep(REQUEST_DELAY_SECONDS)
+        listing = get(session, f"{config['listing_url']}?page={page}")
+        page_items = listing_items("taptap_global", listing, config, limit - len(items))
+        if not page_items:
+            break
+        items.extend(page_items)
+        page += 1
+    return items[:limit]
+
+
 def source_item_id(source: str, url: str) -> str | None:
     if source in {"taptap_cn", "taptap_global"}:
         match = re.search(r"/app/(\d+)", url)
@@ -123,7 +143,11 @@ def run_source(session: requests.Session, source: str, config: dict[str, str], l
     try:
         listing = get(session, config["listing_url"])
         result["listing_evidence"] = page_record(source, listing)
-        listed = listing_items(source, listing, config, limit)
+        listed = (
+            global_listing_items(session, listing, config, limit)
+            if source == "taptap_global"
+            else listing_items(source, listing, config, limit)
+        )
         result["discovered_detail_count"] = len(listed)
         for index, listing_item in enumerate(listed, start=1):
             if index > 1:
@@ -152,7 +176,7 @@ def run_source(session: requests.Session, source: str, config: dict[str, str], l
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create a low-frequency public-page evidence sample.")
     parser.add_argument("--source", choices=sorted(SOURCES), help="Run only one source.")
-    parser.add_argument("--limit", type=int, default=8, choices=range(1, MAX_DETAILS + 1), metavar="1..20",
+    parser.add_argument("--limit", type=int, default=8, choices=range(1, MAX_DETAILS + 1), metavar="1..25",
                         help="Maximum details per source; defaults to a conservative 8.")
     args = parser.parse_args()
     selected = {args.source: SOURCES[args.source]} if args.source else SOURCES

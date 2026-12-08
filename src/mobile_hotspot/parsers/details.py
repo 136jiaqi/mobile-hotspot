@@ -85,6 +85,22 @@ def _taptap_global_fields(soup: BeautifulSoup) -> dict[str, object]:
     rating = _compact(rating_node.get_text(" ", strip=True)) if rating_node else ""
     if rating:
         fields["rating_raw"] = rating
+    labels = {
+        "followers": "follower_count_raw",
+        "downloads": "download_or_heat_raw",
+        "release date": "launch_date_raw",
+        "last updated on": "updated_at_raw",
+    }
+    for item in soup.select(".about-content__item"):
+        label_node = item.select_one(".about-content__item-label")
+        value_node = item.select_one(".about-content__item-text")
+        if not label_node or not value_node:
+            continue
+        label = _compact(label_node.get_text(" ", strip=True)).lower()
+        value = _compact(value_node.get_text(" ", strip=True))
+        field = labels.get(label)
+        if field and value:
+            fields[field] = value
     return fields
 
 
