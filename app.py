@@ -268,7 +268,8 @@ def game_types_cell(value: object) -> str:
     if not tags:
         return "—"
     visible = " ".join(f"<span class='type-tag'>{escape(tag)}</span>" for tag in tags[:3])
-    return f"<span title='{escape('、'.join(tags), quote=True)}'>{visible}</span>"
+    overflow = " <span class='type-more'>...</span>" if len(tags) > 3 else ""
+    return f"<span title='{escape('、'.join(tags), quote=True)}'>{visible}{overflow}</span>"
 
 
 def render_latest_rankings(rows: list[dict[str, object]]) -> None:
@@ -316,6 +317,7 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
         .hotspot-table .trend-down { color: #52d08b; font-weight: 700; }
         .hotspot-table .trend-stable, .hotspot-table .trend-unknown { color: #a8b2ad; }
         .hotspot-table .type-tag { display: inline-block; margin: 0.05rem; padding: 0.06rem 0.26rem; border: 1px solid #4e5b55; border-radius: 0.25rem; color: #d7e6df; }
+        .hotspot-table .type-more { color: #d7e6df; font-weight: 700; letter-spacing: 0.08rem; }
         .hotspot-table .field-help { display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem; margin-left: 0.2rem; border: 1px solid #8d9893; border-radius: 50%; color: #c5d1cc; cursor: help; font-size: 0.72rem; }
         </style>""",
         unsafe_allow_html=True,
