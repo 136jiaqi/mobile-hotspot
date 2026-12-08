@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import unittest
 
-from mobile_hotspot.presentation import display_game_name, format_beijing, prioritized_game_types, stage_and_time
+from mobile_hotspot.presentation import display_game_name, format_beijing, format_global_date, prioritized_game_types, stage_and_time
 
 
 class PresentationTests(unittest.TestCase):
@@ -14,6 +14,11 @@ class PresentationTests(unittest.TestCase):
     def test_converts_utc_to_beijing(self) -> None:
         value = datetime(2026, 12, 3, 0, 40, 33, tzinfo=timezone.utc)
         self.assertEqual(format_beijing(value), "2026-12-03 08:40:33")
+
+    def test_normalizes_global_detail_date_to_year_month_day(self) -> None:
+        self.assertEqual(format_global_date("06/14/2012"), "2012/06/14")
+        self.assertEqual(format_global_date("2026-01-07"), "2026/01/07")
+        self.assertEqual(format_global_date("June 14, 2012"), "2012/06/14")
 
     def test_uses_detail_page_release_date(self) -> None:
         self.assertEqual(

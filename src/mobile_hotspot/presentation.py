@@ -30,6 +30,23 @@ def format_beijing(value: datetime | None) -> str:
     return value.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def format_global_date(value: object) -> str:
+    """Normalize explicit TapTap International detail dates to YYYY/MM/DD.
+
+    The international public page uses English month/day/year or ISO dates.
+    Keep any unrecognized visible value unchanged rather than guessing its order.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    raw = value.strip()
+    for pattern in ("%m/%d/%Y", "%Y-%m-%d", "%Y/%m/%d", "%B %d, %Y", "%b %d, %Y"):
+        try:
+            return datetime.strptime(raw, pattern).strftime("%Y/%m/%d")
+        except ValueError:
+            continue
+    return raw
+
+
 def stage_and_time(
     description: str | None,
     download_action: str | None,

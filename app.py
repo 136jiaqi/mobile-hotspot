@@ -14,7 +14,7 @@ import pandas as pd
 import psycopg
 import streamlit as st
 from dotenv import load_dotenv
-from mobile_hotspot.presentation import display_game_name, format_beijing, prioritized_game_types, stage_and_time
+from mobile_hotspot.presentation import display_game_name, format_beijing, format_global_date, prioritized_game_types, stage_and_time
 
 
 st.set_page_config(page_title="XMODhub移动热点辅助工具", page_icon="🎮", layout="wide")
@@ -291,6 +291,9 @@ def render_latest_rankings(rows: list[dict[str, object]], metric_help: str, over
     if data.empty:
         st.info("暂无真实榜单快照。")
         return
+    if overseas:
+        for column in ("_详情页上线日期", "_详情页最近更新日期"):
+            data[column] = [format_global_date(value) for value in data[column]]
     data[["阶段", "上线时间"]] = data.apply(
         lambda row: stage_and_time(
             row["说明"],
