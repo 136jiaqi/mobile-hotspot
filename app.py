@@ -350,10 +350,16 @@ def game_types_cell(value: object) -> str:
 def game_name_cell(row: pd.Series) -> str:
     name = escape(str(row["游戏名称"]))
     source_key = str(row.get("_来源键") or "")
-    source_game_id = str(row.get("_来源游戏ID") or "")
+    if source_key not in {"taptap_cn", "taptap_global"}:
+        source_key = {"TapTap 国内": "taptap_cn", "TapTap 国际": "taptap_global"}.get(str(row.get("来源") or ""), "")
+    source_game_id = str(row.get("_来源游戏ID") or "").strip()
+    # Pandas can coerce an otherwise numeric ID to a decimal string when a
+    # result set contains nulls. Restore the source ID before making the URL.
+    if source_game_id.endswith(".0") and source_game_id[:-2].isdigit():
+        source_game_id = source_game_id[:-2]
     if source_key in {"taptap_cn", "taptap_global"} and source_game_id.isdigit():
-        href = f"?source={quote(source_key)}&game={quote(source_game_id)}"
-        return f"<a href='{href}'>{name}</a>"
+        href = f"/?source={quote(source_key)}&game={quote(source_game_id)}"
+        return f"<a class='game-link' href='{href}' aria-label='查看 {name} 的游戏详情'>{name}</a>"
     return name
 
 
@@ -405,6 +411,8 @@ def render_latest_rankings(rows: list[dict[str, object]], metric_help: str, over
         .hotspot-table th { background: #1b2226; color: #d9e2dd; }
         .hotspot-table .center { text-align: center; }
         .hotspot-table a { color: #57c7ff; }
+        .hotspot-table .game-link { color: #eaf7ef; text-decoration: underline; text-underline-offset: 0.18rem; cursor: pointer; }
+        .hotspot-table .game-link:hover { color: #62d99a; }
         .hotspot-table .trend-up { color: #ff6b6b; font-weight: 700; }
         .hotspot-table .trend-down { color: #52d08b; font-weight: 700; }
         .hotspot-table .trend-stable, .hotspot-table .trend-unknown { color: #a8b2ad; }
