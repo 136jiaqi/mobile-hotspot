@@ -358,7 +358,11 @@ def game_name_cell(row: pd.Series) -> str:
     if source_game_id.endswith(".0") and source_game_id[:-2].isdigit():
         source_game_id = source_game_id[:-2]
     if source_key in {"taptap_cn", "taptap_global"} and source_game_id.isdigit():
-        href = f"/?source={quote(source_key)}&game={quote(source_game_id)}"
+        # Streamlit sanitizes relative anchors inside unsafe HTML tables on
+        # some hosted builds. Its runtime context provides the public page URL,
+        # so emit an absolute same-page URL instead.
+        base_url = str(st.context.url).split("?", 1)[0].rstrip("/") + "/"
+        href = f"{base_url}?source={quote(source_key)}&game={quote(source_game_id)}"
         return f"<a class='game-link' href='{href}' aria-label='查看 {name} 的游戏详情'>{name}</a>"
     return name
 
