@@ -29,6 +29,8 @@ def _name_from_title(source: str, title: str | None) -> str | None:
         return None
     if source == "taptap_cn":
         return re.sub(r"\s*-\s*(安卓官方下载\s*-\s*)?TapTap$", "", title).strip() or None
+    if source == "taptap_global":
+        return re.sub(r"\s+for\s+Android/iOS\s*-\s*TapTap$", "", title, flags=re.IGNORECASE).strip() or None
     if source == "7723":
         return re.sub(r"\s*(?:最新版|[\-_].*)$", "", title).strip() or None
     return title
@@ -36,7 +38,7 @@ def _name_from_title(source: str, title: str | None) -> str | None:
 
 def _source_id(source: str, url: str) -> str | None:
     path = urlparse(url).path
-    pattern = r"/app/(\d+)" if source == "taptap_cn" else r"/apps/(\d+)"
+    pattern = r"/app/(\d+)" if source in {"taptap_cn", "taptap_global"} else r"/apps/(\d+)"
     match = re.search(pattern, path)
     return match.group(1) if match else None
 
@@ -72,12 +74,31 @@ def _7723_fields(text: str) -> dict[str, str]:
     return {}
 
 
+def _taptap_global_fields(soup: BeautifulSoup) -> dict[str, object]:
+    tags: list[str] = []
+    for tag in soup.select(".app-info__base-info-tags .app-tags__item"):
+        value = _compact(tag.get_text(" ", strip=True))
+        if value and value not in tags:
+            tags.append(value)
+    fields: dict[str, object] = {"game_types_raw": tags} if tags else {}
+    rating_node = soup.select_one(".ratings__current")
+    rating = _compact(rating_node.get_text(" ", strip=True)) if rating_node else ""
+    if rating:
+        fields["rating_raw"] = rating
+    return fields
+
+
 def parse_detail(source: str, url: str, html: str) -> dict[str, object]:
     """Return explicit fields plus raw title; never invent a missing value."""
     soup = BeautifulSoup(html, "html.parser")
     text = _compact(soup.get_text(" ", strip=True))
     title = _title(soup)
-    fields: dict[str, object] = _taptap_fields(soup, text) if source == "taptap_cn" else _7723_fields(text)
+    if source == "taptap_cn":
+        fields: dict[str, object] = _taptap_fields(soup, text)
+    elif source == "taptap_global":
+        fields = _taptap_global_fields(soup)
+    else:
+        fields = _7723_fields(text)
     return {
         "source_game_id": _source_id(source, url),
         "source_url": url,

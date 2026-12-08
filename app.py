@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from mobile_hotspot.presentation import display_game_name, format_beijing, prioritized_game_types, stage_and_time
 
 
-st.set_page_config(page_title="移动游戏热点发现", page_icon="🎮", layout="wide")
+st.set_page_config(page_title="XMODhub移动热点辅助工具", page_icon="🎮", layout="wide")
 
 
 def database_url() -> str | None:
@@ -167,6 +167,12 @@ left join lateral (
 order by 名次变化 desc, latest.observed_at desc, 当前排名 asc
 """
 
+OVERSEAS_RANKINGS_SQL = (
+    LATEST_RANKINGS_SQL
+    .replace("source_key = 'taptap_cn'", "source_key = 'taptap_global'")
+    .replace("list_key = '热门榜'", "list_key = 'Top Charts'")
+)
+
 SNAPSHOT_HISTORY_SQL = """
 select
   ds.display_name as 来源,
@@ -250,6 +256,12 @@ def display_bool(value: object, true_text: str) -> str:
     return true_text if str(value).lower() in {"true", "1"} else "—"
 
 
+def display_text(value: object, fallback: str = "暂无") -> str:
+    if value is None or (not isinstance(value, (list, dict)) and pd.isna(value)):
+        return fallback
+    return str(value)
+
+
 def trend_cell(row: pd.Series) -> str:
     """Render a trend only when an evidence-qualified comparison exists."""
     trend = str(row.get("趋势") or "暂无历史")
@@ -272,7 +284,7 @@ def game_types_cell(value: object) -> str:
     return f"<span title='{escape('、'.join(tags), quote=True)}'>{visible}{overflow}</span>"
 
 
-def render_latest_rankings(rows: list[dict[str, object]]) -> None:
+def render_latest_rankings(rows: list[dict[str, object]], metric_help: str) -> None:
     data = display_frame(rows)
     if data.empty:
         st.info("暂无真实榜单快照。")
@@ -294,13 +306,13 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
         f"<td>{escape(str(row['游戏名称']))}</td>"
         f"<td class='center'>{escape(str(row['排名']))}</td>"
         f"<td>{trend_cell(row)}</td>"
-        f"<td class='center'>{escape(str(row['评分'] or '暂无'))}</td>"
-        f"<td>{escape(str(row['端'] or '移动'))}</td>"
+        f"<td class='center'>{escape(display_text(row['评分']))}</td>"
+        f"<td>{escape(display_text(row['端'], '移动'))}</td>"
         f"<td>{game_types_cell(row['_类型标签'])}</td>"
         f"<td>{escape(str(row['阶段']))}</td>"
         f"<td>{escape(str(row['上线时间']))}</td>"
-        f"<td>{escape(str(row['说明'] or '暂无'))}</td>"
-        f"<td class='center'>{escape(str(row['数据'] or '暂无'))}</td>"
+        f"<td>{escape(display_text(row['说明']))}</td>"
+        f"<td class='center'>{escape(display_text(row['数据']))}</td>"
         f"<td>{escape(str(row['采集时间']))}</td>"
         f"<td><a href='{escape(safe_link(row['原始链接']), quote=True)}' target='_blank' rel='noopener noreferrer'>查看来源</a></td>"
         "</tr>"
@@ -326,26 +338,14 @@ def render_latest_rankings(rows: list[dict[str, object]]) -> None:
         """<table class='hotspot-table'><thead><tr>
         <th>来源</th><th>游戏名</th><th>排名</th><th>趋势</th><th>评分</th><th>端</th><th>类型</th>
         <th>阶段</th><th>上线时间</th><th>说明</th>
-        <th>数据 <span class='field-help' title='TapTap国内该字段数据为：下载' aria-label='TapTap国内该字段数据为：下载'>?</span></th><th>采集时间（北京时间）</th><th>原链接</th>
+        <th>数据 <span class='field-help' title='""" + escape(metric_help, quote=True) + """' aria-label='数据字段说明'>?</span></th><th>采集时间（北京时间）</th><th>原链接</th>
         </tr></thead><tbody>""" + body + "</tbody></table>",
         unsafe_allow_html=True,
     )
 
 
-st.title("🎮 移动游戏热点发现与选品分析平台")
-st.caption("第一版仅展示已采集的真实来源数据；TapTap 平台内热度不等同于整个手游市场热度。")
-
-try:
-    summary = query(SUMMARY_SQL)[0]
-except (psycopg.Error, RuntimeError):
-    show_error()
-    st.stop()
-
-columns = st.columns(4)
-columns[0].metric("来源游戏", summary["source_games"])
-columns[1].metric("榜单快照", summary["ranking_snapshots"])
-columns[2].metric("采集批次", summary["ingest_runs"])
-columns[3].metric("最近成功采集（北京时间）", format_beijing(summary["last_success_at"]))
+st.title("XMODhub移动热点辅助工具")
+st.caption("该工具输出内容仅做参考，请结合业务实际情况进行决策。")
 
 if st.button("刷新数据", type="secondary"):
     query.clear()
@@ -355,12 +355,12 @@ domestic, overseas = st.tabs(["国内热点", "海外热点"])
 
 with domestic:
     st.subheader("国内热点")
-    render_latest_rankings(query(LATEST_RANKINGS_SQL))
+    render_latest_rankings(query(LATEST_RANKINGS_SQL), "TapTap国内该字段数据为：下载")
     st.info("排名变化将在同一游戏、同一榜单的两次快照相隔至少 12 小时后显示。")
 
 with overseas:
     st.subheader("海外热点")
-    st.info("暂无已验证、可持续采集的海外热点快照。完成海外公开页面的采集验证后，才会在此展示真实数据。")
+    render_latest_rankings(query(OVERSEAS_RANKINGS_SQL), "TapTap国际排行榜公开页暂未展示可直接采集的下载字段。")
 
 st.divider()
 if "show_data_details" not in st.session_state:

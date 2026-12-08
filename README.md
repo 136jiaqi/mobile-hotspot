@@ -30,7 +30,7 @@ py scripts/persist_evidence.py artifacts/source-evidence/<sample>.json --source 
 
 ## GitHub Actions（每 12 小时自动运行）
 
-工作流位于 `.github/workflows/collect-source-evidence.yml`。它会在每天北京时间约 08:00 和 20:00 自动采集 TapTap 国内热门榜前 10 个公开详情页；GitHub 的队列可能带来少量延迟。也可手动选择 `taptap_cn` 或 `7723` 运行。工作流不能选择未确认来源，也不会上传包含页面内容的构件。
+工作流位于 `.github/workflows/collect-source-evidence.yml`。它会在每天北京时间约 08:00 和 20:00 自动采集 TapTap 国内热门榜前 10 个公开详情页；GitHub 的队列可能带来少量延迟。也可手动选择 `taptap_cn`、`taptap_global` 或 `7723` 运行。TapTap 国际仅允许手动补采，待多次 GitHub 执行稳定性复核后才考虑定时运行。工作流不能选择未确认来源，也不会上传包含页面内容的构件。
 
 运行前，在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中创建名为 `DATABASE_URL` 的 repository secret，值使用本地 `.env` 中同一条完整连接串。可在 **Actions → Collect approved source evidence → Run workflow** 手动补采；定时任务只会运行已验证的 TapTap 国内公开榜单采集。
 

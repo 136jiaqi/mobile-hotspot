@@ -13,6 +13,7 @@ on:
         type: choice
         options:
           - taptap_cn
+          - taptap_global
           - "7723"
       limit:
         description: Maximum detail pages for this manual run (TapTap 热门榜默认前 10，范围 1 到 20)

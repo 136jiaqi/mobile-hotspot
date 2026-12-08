@@ -19,7 +19,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
-from mobile_hotspot.parsers import discover_hot_cards, parse_detail
+from mobile_hotspot.parsers import discover_global_top_cards, discover_hot_cards, parse_detail
 
 MAX_DETAILS = 20
 REQUEST_DELAY_SECONDS = 2.0
@@ -34,6 +34,11 @@ SOURCES = {
         "listing_url": "https://www.taptap.cn/top/index.php",
         "detail_prefix": "/app/",
         "list_key": "hot",
+    },
+    "taptap_global": {
+        "listing_url": "https://www.taptap.io/top",
+        "detail_prefix": "/app/",
+        "list_key": "top_charts",
     },
     "7723": {
         "listing_url": "https://www.7723.cn/top/mod",
@@ -94,11 +99,13 @@ def discover_urls(listing_response: requests.Response, prefix: str, limit: int) 
 def listing_items(source: str, listing_response: requests.Response, config: dict[str, str], limit: int) -> list[dict[str, object]]:
     if source == "taptap_cn" and config.get("list_key") == "hot":
         return discover_hot_cards(listing_response.text, listing_response.url, limit)
+    if source == "taptap_global" and config.get("list_key") == "top_charts":
+        return discover_global_top_cards(listing_response.text, listing_response.url, limit)
     return [{"source_url": url} for url in discover_urls(listing_response, config["detail_prefix"], limit)]
 
 
 def source_item_id(source: str, url: str) -> str | None:
-    if source == "taptap_cn":
+    if source in {"taptap_cn", "taptap_global"}:
         match = re.search(r"/app/(\d+)", url)
     else:
         match = re.search(r"/apps/(\d+)", url)
