@@ -16,6 +16,10 @@ class DetailParserTests(unittest.TestCase):
         self.assertEqual(actual["fields_raw"]["list_name_raw"], "热门榜")
         self.assertEqual(actual["fields_raw"]["rank_position_raw"], "1")
         self.assertEqual(actual["fields_raw"]["follower_count_raw"], "201 万")
+        self.assertEqual(actual["fields_raw"]["reservation_count_raw"], "35 万")
+        self.assertEqual(actual["fields_raw"]["game_size_raw"], "560 MB")
+        self.assertEqual(actual["fields_raw"]["publisher_raw"], "miHoYo")
+        self.assertEqual(actual["fields_raw"]["intro_raw"], "公开可见的游戏介绍。")
         self.assertEqual(actual["fields_raw"]["launch_date_raw"], "2026-12-04")
         self.assertEqual(actual["fields_raw"]["game_types_raw"], ["模拟经营", "多人联机", "3D"])
 

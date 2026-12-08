@@ -64,6 +64,35 @@ def _taptap_fields(soup: BeautifulSoup, text: str) -> dict[str, object]:
             tags.append(value)
     if tags:
         fields["game_types_raw"] = tags
+    labels = {
+        "下载": "download_or_heat_raw",
+        "关注": "follower_count_raw",
+        "预约": "reservation_count_raw",
+        "最近更新": "updated_at_raw",
+        "上线日期": "launch_date_raw",
+        "游戏大小": "game_size_raw",
+        "厂商": "publisher_raw",
+        "发行商": "publisher_raw",
+        "开发商": "developer_raw",
+    }
+    for item in soup.select(".app-basic-info__item, .app-aside-overview__info-row"):
+        label_node = item.select_one(".app-basic-info__title, .app-aside-overview__info-label")
+        value_node = item.select_one(".app-basic-info__value, .app-aside-overview__info-value")
+        if not label_node or not value_node:
+            continue
+        label = _compact(label_node.get_text(" ", strip=True))
+        value = _compact(value_node.get_text(" ", strip=True))
+        key = labels.get(label)
+        if key and value:
+            fields[key] = value
+    intro = soup.select_one(".app-intro__summary")
+    if intro:
+        value = _compact(intro.get_text(" ", strip=True))
+        if value:
+            fields["intro_raw"] = value
+    price = _first(r"(?:价格|售价)\s*([¥￥$€]\s*[0-9][0-9.,]*)", text)
+    if price:
+        fields["price_raw"] = price
     return fields
 
 
@@ -86,8 +115,10 @@ def _taptap_global_fields(soup: BeautifulSoup) -> dict[str, object]:
     if rating:
         fields["rating_raw"] = rating
     labels = {
+        "provider": "publisher_raw",
         "followers": "follower_count_raw",
         "downloads": "download_or_heat_raw",
+        "size": "game_size_raw",
         "release date": "launch_date_raw",
         "last updated on": "updated_at_raw",
     }
@@ -101,6 +132,11 @@ def _taptap_global_fields(soup: BeautifulSoup) -> dict[str, object]:
         field = labels.get(label)
         if field and value:
             fields[field] = value
+    intro = soup.select_one(".app-description")
+    if intro:
+        value = _compact(intro.get_text(" ", strip=True))
+        if value:
+            fields["intro_raw"] = value
     return fields
 
 

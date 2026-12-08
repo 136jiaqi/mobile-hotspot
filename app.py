@@ -6,7 +6,7 @@ import os
 import sys
 from html import escape
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
@@ -74,6 +74,8 @@ with latest_run as (
 )
 select
   ds.display_name as 来源,
+  sg.source_key as _来源键,
+  sg.source_game_id as _来源游戏ID,
   evidence.extracted_raw ->> 'name_raw' as 解析名称,
   sg.title_raw as 标题原文,
   latest.rank_position as 排名,
@@ -87,6 +89,14 @@ select
   evidence.extracted_raw -> 'fields_raw' ->> 'game_types_raw' as _类型标签,
   evidence.extracted_raw -> 'fields_raw' ->> 'region_raw' as _区服地区,
   evidence.extracted_raw -> 'fields_raw' ->> 'follower_count_raw' as _追随者数,
+  evidence.extracted_raw -> 'fields_raw' ->> 'reservation_count_raw' as _预约量,
+  evidence.extracted_raw -> 'fields_raw' ->> 'review_count_raw' as _评论数量,
+  evidence.extracted_raw -> 'fields_raw' ->> 'price_raw' as _价格,
+  evidence.extracted_raw -> 'fields_raw' ->> 'game_size_raw' as _游戏大小,
+  evidence.extracted_raw -> 'fields_raw' ->> 'publisher_raw' as _发行商,
+  evidence.extracted_raw -> 'fields_raw' ->> 'developer_raw' as _开发商,
+  evidence.extracted_raw -> 'fields_raw' ->> 'manufacturer_raw' as _厂商,
+  evidence.extracted_raw -> 'fields_raw' ->> 'intro_raw' as _游戏介绍,
   latest.metric_value_raw as 数据,
   latest.observed_at as 采集时间,
   previous.rank_position - latest.rank_position as 名次变化,
@@ -174,6 +184,57 @@ OVERSEAS_RANKINGS_SQL = (
     .replace("source_key = 'taptap_cn'", "source_key = 'taptap_global'")
     .replace("list_key = '热门榜'", "list_key = 'Top Charts'")
 )
+
+
+def game_detail_sql(source_key: str, source_game_id: str) -> str:
+    """Build a query only after the route values have passed strict validation."""
+    if source_key not in {"taptap_cn", "taptap_global"} or not source_game_id.isdigit():
+        raise ValueError("无效的游戏详情链接")
+    return f"""
+    select
+      ds.display_name as 来源,
+      sg.source_key as 来源键,
+      sg.source_game_id as 来源游戏ID,
+      sg.detail_url as 原始链接,
+      coalesce(evidence.extracted_raw ->> 'name_raw', sg.title_raw) as 游戏名称,
+      evidence.extracted_raw -> 'fields_raw' ->> 'game_types_raw' as 类型标签,
+      evidence.extracted_raw -> 'fields_raw' ->> 'follower_count_raw' as 关注量,
+      evidence.extracted_raw -> 'fields_raw' ->> 'reservation_count_raw' as 预约量,
+      evidence.extracted_raw -> 'fields_raw' ->> 'download_or_heat_raw' as 下载量,
+      evidence.extracted_raw -> 'fields_raw' ->> 'launch_date_raw' as 正式上线时间,
+      evidence.extracted_raw -> 'fields_raw' ->> 'test_date_raw' as 测试时间,
+      evidence.extracted_raw -> 'fields_raw' ->> 'updated_at_raw' as 版本更新时间,
+      evidence.extracted_raw -> 'fields_raw' ->> 'price_raw' as 价格,
+      evidence.extracted_raw -> 'fields_raw' ->> 'game_size_raw' as 游戏大小,
+      evidence.extracted_raw -> 'fields_raw' ->> 'publisher_raw' as 发行商,
+      evidence.extracted_raw -> 'fields_raw' ->> 'developer_raw' as 开发商,
+      evidence.extracted_raw -> 'fields_raw' ->> 'manufacturer_raw' as 厂商,
+      evidence.extracted_raw -> 'fields_raw' ->> 'intro_raw' as 游戏介绍,
+      evidence.extracted_raw -> 'fields_raw' ->> 'review_count_raw' as 评论数量,
+      latest.score_raw as 评分,
+      latest.platform_raw as 端,
+      latest.description_raw as 说明,
+      latest.download_action_raw as 下载按钮文案,
+      latest.is_test as 测试标识
+    from public.source_game sg
+    join public.data_source ds on ds.source_key = sg.source_key
+    left join lateral (
+      select se.extracted_raw
+      from public.source_evidence se
+      where se.source_game_id = sg.id
+      order by se.fetched_at desc, se.created_at desc
+      limit 1
+    ) evidence on true
+    left join lateral (
+      select rs.score_raw, rs.platform_raw, rs.description_raw, rs.download_action_raw, rs.is_test
+      from public.ranking_snapshot rs
+      where rs.source_game_id = sg.id
+      order by rs.observed_at desc, rs.created_at desc
+      limit 1
+    ) latest on true
+    where sg.source_key = '{source_key}' and sg.source_game_id = '{source_game_id}'
+    limit 1
+    """
 
 SNAPSHOT_HISTORY_SQL = """
 select
@@ -286,6 +347,16 @@ def game_types_cell(value: object) -> str:
     return f"<span title='{escape('、'.join(tags), quote=True)}'>{visible}{overflow}</span>"
 
 
+def game_name_cell(row: pd.Series) -> str:
+    name = escape(str(row["游戏名称"]))
+    source_key = str(row.get("_来源键") or "")
+    source_game_id = str(row.get("_来源游戏ID") or "")
+    if source_key in {"taptap_cn", "taptap_global"} and source_game_id.isdigit():
+        href = f"?source={quote(source_key)}&game={quote(source_game_id)}"
+        return f"<a href='{href}'>{name}</a>"
+    return name
+
+
 def render_latest_rankings(rows: list[dict[str, object]], metric_help: str, overseas: bool = False) -> None:
     data = display_frame(rows)
     if data.empty:
@@ -308,7 +379,7 @@ def render_latest_rankings(rows: list[dict[str, object]], metric_help: str, over
     body = "".join(
         "<tr>"
         f"<td>{escape(str(row['来源']))}</td>"
-        f"<td>{escape(str(row['游戏名称']))}</td>"
+        f"<td>{game_name_cell(row)}</td>"
         + (f"<td>{escape(display_text(row['_区服地区'], '—'))}</td>" if overseas else "")
         +
         f"<td class='center'>{escape(str(row['排名']))}</td>"
@@ -357,6 +428,92 @@ def render_latest_rankings(rows: list[dict[str, object]], metric_help: str, over
         f"<table class='hotspot-table'><thead><tr>{headers}</tr></thead><tbody>{body}</tbody></table>",
         unsafe_allow_html=True,
     )
+
+
+def detail_value(value: object) -> str:
+    return escape(display_text(value, "—"))
+
+
+def detail_item(label: str, value: object) -> str:
+    return f"<div class='detail-item'><span>{escape(label)}</span><strong>{detail_value(value)}</strong></div>"
+
+
+def render_game_detail(source_key: str, source_game_id: str) -> None:
+    if st.button("← 返回热点榜单", type="secondary"):
+        st.query_params.clear()
+        st.rerun()
+    try:
+        rows = query(game_detail_sql(source_key, source_game_id))
+    except (ValueError, psycopg.Error):
+        st.error("无法读取该游戏的公开来源数据。")
+        return
+    if not rows:
+        st.info("未找到该游戏的公开详情证据。")
+        return
+    record = rows[0]
+    name = display_game_name(record.get("游戏名称"), None)
+    if source_key == "taptap_global":
+        for key in ("正式上线时间", "测试时间", "版本更新时间"):
+            record[key] = format_global_date(record.get(key)) or "—"
+    stage, _ = stage_and_time(
+        record.get("说明"), record.get("下载按钮文案"), record.get("测试标识"),
+        record.get("正式上线时间"), record.get("版本更新时间"),
+    )
+    st.title(name)
+    st.caption(f"信息来源：{display_text(record.get('来源'), '—')} · 最近公开证据按采集时间保存")
+    tags = prioritized_game_types(record.get("类型标签"))
+    st.markdown(
+        """<style>
+        .detail-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:.55rem; margin:.6rem 0 1rem; }
+        .detail-item { border:1px solid #31363a; border-radius:.38rem; padding:.5rem .65rem; min-height:3.5rem; background:#151a1d; }
+        .detail-item span { display:block; color:#aab4b0; font-size:.76rem; margin-bottom:.18rem; }
+        .detail-item strong { color:#edf3ef; font-size:.9rem; overflow-wrap:anywhere; }
+        .detail-copy { border:1px solid #31363a; border-radius:.38rem; padding:.7rem .8rem; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }
+        </style>""",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        "<div class='detail-grid'>"
+        + detail_item("信息来源", record.get("来源"))
+        + detail_item("阶段", stage)
+        + detail_item("端", record.get("端"))
+        + detail_item("关注量", record.get("关注量"))
+        + detail_item("预约量", record.get("预约量"))
+        + detail_item("下载量", record.get("下载量"))
+        + detail_item("正式上线时间", record.get("正式上线时间"))
+        + detail_item("测试时间", record.get("测试时间"))
+        + detail_item("版本更新时间", record.get("版本更新时间"))
+        + detail_item("价格", record.get("价格"))
+        + detail_item("游戏大小", record.get("游戏大小"))
+        + detail_item("发行商", record.get("发行商"))
+        + detail_item("开发商", record.get("开发商"))
+        + detail_item("厂商", record.get("厂商"))
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+    st.subheader("类型")
+    st.markdown(game_types_cell(record.get("类型标签")), unsafe_allow_html=True)
+    st.subheader("游戏介绍")
+    st.markdown(f"<div class='detail-copy'>{detail_value(record.get('游戏介绍'))}</div>", unsafe_allow_html=True)
+    st.subheader("其他信息")
+    st.markdown(f"<div class='detail-copy'>{detail_value(record.get('说明'))}</div>", unsafe_allow_html=True)
+    st.subheader("评分与评论")
+    left, middle, right = st.columns(3)
+    left.metric("评分", display_text(record.get("评分"), "—"))
+    middle.metric("评论数量", display_text(record.get("评论数量"), "—"))
+    right.link_button("查看来源", safe_link(record.get("原始链接")) or "https://www.taptap.com")
+    if st.button("评论分析", type="secondary"):
+        st.warning(
+            "当前尚未验证该来源的公开评论分页采集，也未配置用于需求报告的 AI 服务密钥；因此不能生成或伪造评论高频词、需求结论和手机型号统计。"
+        )
+        st.caption("接入后，该按钮将仅针对本游戏手动采集可公开访问的评论，并保存评论来源、采集时间、原文范围及分析版本。")
+
+
+route_source = st.query_params.get("source")
+route_game_id = st.query_params.get("game")
+if route_source or route_game_id:
+    render_game_detail(str(route_source or ""), str(route_game_id or ""))
+    st.stop()
 
 
 st.title("XMODhub移动热点辅助工具")

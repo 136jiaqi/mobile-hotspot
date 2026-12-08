@@ -30,3 +30,6 @@ class TapTapGlobalRankingParserTests(unittest.TestCase):
         self.assertEqual(actual["fields_raw"]["download_or_heat_raw"], "1.6M")
         self.assertEqual(actual["fields_raw"]["launch_date_raw"], "06/14/2012")
         self.assertEqual(actual["fields_raw"]["updated_at_raw"], "01/07/2026")
+        self.assertEqual(actual["fields_raw"]["publisher_raw"], "Electronic Arts")
+        self.assertEqual(actual["fields_raw"]["game_size_raw"], "2.1 GB")
+        self.assertEqual(actual["fields_raw"]["intro_raw"], "Public game introduction.")
