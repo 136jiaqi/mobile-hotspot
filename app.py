@@ -365,8 +365,8 @@ with overseas:
 st.divider()
 if "show_data_details" not in st.session_state:
     st.session_state.show_data_details = False
-detail_label = "👁 收起数据与采集明细" if st.session_state.show_data_details else "👁 展开数据与采集明细"
-if st.button(detail_label, type="secondary"):
+detail_help = "收起数据与采集明细" if st.session_state.show_data_details else "展开数据与采集明细"
+if st.button("👁", type="secondary", help=detail_help, key="toggle_data_details"):
     st.session_state.show_data_details = not st.session_state.show_data_details
     st.rerun()
 
