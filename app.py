@@ -351,31 +351,47 @@ if st.button("刷新数据", type="secondary"):
     query.clear()
     st.rerun()
 
-overview, changes, rankings, runs, sources = st.tabs(["最新榜单", "排名变化", "榜单快照", "采集记录", "数据源状态"])
+domestic, overseas = st.tabs(["国内热点", "海外热点"])
 
-with overview:
-    st.subheader("最新榜单快照")
+with domestic:
+    st.subheader("国内热点")
     render_latest_rankings(query(LATEST_RANKINGS_SQL))
     st.info("排名变化将在同一游戏、同一榜单的两次快照相隔至少 12 小时后显示。")
 
-with changes:
-    st.subheader("排名变化分析")
-    change_rows = query(RANKING_CHANGES_SQL)
-    if change_rows:
-        st.caption("仅对同一游戏、同一热门榜且相隔至少 12 小时的两次真实快照进行比较；更小的排名数字代表上升。")
-        st.dataframe(display_frame(change_rows), use_container_width=True, hide_index=True)
-    else:
-        st.info("尚无满足“相隔至少 12 小时”的可比快照；下一次定时采集完成后将自动显示。")
+with overseas:
+    st.subheader("海外热点")
+    st.info("暂无已验证、可持续采集的海外热点快照。完成海外公开页面的采集验证后，才会在此展示真实数据。")
 
-with rankings:
-    st.subheader("榜单快照历史")
-    st.dataframe(display_frame(query(SNAPSHOT_HISTORY_SQL)), use_container_width=True, hide_index=True)
+st.divider()
+if "show_data_details" not in st.session_state:
+    st.session_state.show_data_details = False
+detail_label = "👁 收起数据与采集明细" if st.session_state.show_data_details else "👁 展开数据与采集明细"
+if st.button(detail_label, type="secondary"):
+    st.session_state.show_data_details = not st.session_state.show_data_details
+    st.rerun()
 
-with runs:
-    st.subheader("最近采集批次")
-    st.dataframe(display_frame(query(INGEST_RUNS_SQL)), use_container_width=True, hide_index=True)
+if st.session_state.show_data_details:
+    st.caption("数据与采集明细")
+    changes, rankings, runs, sources = st.tabs(["排名变化", "榜单快照", "采集记录", "数据源状态"])
 
-with sources:
-    st.subheader("数据源访问状态")
-    st.dataframe(display_frame(query(SOURCES_SQL)), use_container_width=True, hide_index=True)
-    st.warning("restricted 表示公开页面小样本已验证但自动化权限尚待确认；blocked 来源不会被工作流采集。")
+    with changes:
+        st.subheader("排名变化分析")
+        change_rows = query(RANKING_CHANGES_SQL)
+        if change_rows:
+            st.caption("仅对同一游戏、同一热门榜且相隔至少 12 小时的两次真实快照进行比较；更小的排名数字代表上升。")
+            st.dataframe(display_frame(change_rows), use_container_width=True, hide_index=True)
+        else:
+            st.info("尚无满足“相隔至少 12 小时”的可比快照；下一次定时采集完成后将自动显示。")
+
+    with rankings:
+        st.subheader("榜单快照历史")
+        st.dataframe(display_frame(query(SNAPSHOT_HISTORY_SQL)), use_container_width=True, hide_index=True)
+
+    with runs:
+        st.subheader("最近采集批次")
+        st.dataframe(display_frame(query(INGEST_RUNS_SQL)), use_container_width=True, hide_index=True)
+
+    with sources:
+        st.subheader("数据源访问状态")
+        st.dataframe(display_frame(query(SOURCES_SQL)), use_container_width=True, hide_index=True)
+        st.warning("restricted 表示公开页面小样本已验证但自动化权限尚待确认；blocked 来源不会被工作流采集。")
