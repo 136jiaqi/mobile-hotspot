@@ -84,6 +84,7 @@ select
   latest.download_action_raw as _下载按钮文案,
   latest.is_test as _测试版,
   evidence.extracted_raw -> 'fields_raw' ->> 'launch_date_raw' as _详情页上线日期,
+  evidence.extracted_raw -> 'fields_raw' ->> 'launch_status_raw' as _上线状态,
   evidence.extracted_raw -> 'fields_raw' ->> 'updated_at_raw' as _详情页最近更新日期,
   evidence.extracted_raw -> 'fields_raw' ->> 'game_types_raw' as _类型标签,
   evidence.extracted_raw -> 'fields_raw' ->> 'region_raw' as _区服地区,
@@ -199,8 +200,12 @@ def game_detail_sql(source_key: str, source_game_id: str) -> str:
       evidence.extracted_raw -> 'fields_raw' ->> 'game_types_raw' as 类型标签,
       evidence.extracted_raw -> 'fields_raw' ->> 'follower_count_raw' as 关注量,
       evidence.extracted_raw -> 'fields_raw' ->> 'reservation_count_raw' as 预约量,
-      evidence.extracted_raw -> 'fields_raw' ->> 'download_or_heat_raw' as 下载量,
+      case when sg.source_key = 'haoyoukuaibao_cn' then
+        coalesce(evidence.extracted_raw -> 'fields_raw' ->> 'download_count_raw',
+                 substring(evidence.extracted_raw -> 'fields_raw' ->> 'download_or_heat_raw' from '^(.+)下载$'))
+      else evidence.extracted_raw -> 'fields_raw' ->> 'download_or_heat_raw' end as 下载量,
       evidence.extracted_raw -> 'fields_raw' ->> 'launch_date_raw' as 正式上线时间,
+      evidence.extracted_raw -> 'fields_raw' ->> 'launch_status_raw' as 上线状态,
       evidence.extracted_raw -> 'fields_raw' ->> 'test_date_raw' as 测试时间,
       evidence.extracted_raw -> 'fields_raw' ->> 'updated_at_raw' as 版本更新时间,
       evidence.extracted_raw -> 'fields_raw' ->> 'price_raw' as 价格,
@@ -385,6 +390,10 @@ def render_latest_rankings(rows: list[dict[str, object]], metric_help: str, over
         axis=1,
         result_type="expand",
     )
+    haoyoukuaibao = data["_来源键"].eq("haoyoukuaibao_cn")
+    data.loc[haoyoukuaibao, "上线时间"] = data.loc[haoyoukuaibao, "_详情页上线日期"].fillna("—")
+    scheduled = data["_上线状态"].eq("scheduled") & data["上线时间"].ne("—")
+    data.loc[scheduled, "上线时间"] = "预计 " + data.loc[scheduled, "上线时间"]
     body = "".join(
         "<tr>"
         f"<td>{escape(str(row['来源']))}</td>"
@@ -491,7 +500,7 @@ def render_game_detail(source_key: str, source_game_id: str) -> None:
         + detail_item("关注量", record.get("关注量"))
         + detail_item("预约量", record.get("预约量"))
         + detail_item("下载量", record.get("下载量"))
-        + detail_item("正式上线时间", record.get("正式上线时间"))
+        + detail_item("预计上线时间" if record.get("上线状态") == "scheduled" else "正式上线时间", record.get("正式上线时间"))
         + detail_item("测试时间", record.get("测试时间"))
         + detail_item("版本更新时间", record.get("版本更新时间"))
         + detail_item("价格", record.get("价格"))
@@ -538,7 +547,7 @@ domestic, overseas = st.tabs(["国内热点", "海外热点"])
 
 with domestic:
     st.subheader("国内热点")
-    render_latest_rankings(query(LATEST_RANKINGS_SQL), "TapTap国内该字段数据为：下载")
+    render_latest_rankings(query(LATEST_RANKINGS_SQL), "TapTap 国内为下载量。好游快爆优先展示详情页下载人数，其次展示榜单原文。")
     st.info("排名变化将在同一游戏、同一榜单的两次快照相隔至少 12 小时后显示。")
 
 with overseas:

@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
+from .haoyoukuaibao_details import parse_haoyoukuaibao_fields
 
 
 def _compact(value: str) -> str:
@@ -147,7 +148,7 @@ def _taptap_global_fields(soup: BeautifulSoup) -> dict[str, object]:
     return fields
 
 
-def parse_detail(source: str, url: str, html: str) -> dict[str, object]:
+def parse_detail(source: str, url: str, html: str | bytes) -> dict[str, object]:
     """Return explicit fields plus raw title; never invent a missing value."""
     soup = BeautifulSoup(html, "html.parser")
     text = _compact(soup.get_text(" ", strip=True))
@@ -156,6 +157,8 @@ def parse_detail(source: str, url: str, html: str) -> dict[str, object]:
         fields: dict[str, object] = _taptap_fields(soup, text)
     elif source == "taptap_global":
         fields = _taptap_global_fields(soup)
+    elif source == "haoyoukuaibao_cn":
+        fields = parse_haoyoukuaibao_fields(soup)
     else:
         fields = _7723_fields(text)
     return {

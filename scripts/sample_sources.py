@@ -16,6 +16,7 @@ import argparse
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
+from zoneinfo import ZoneInfo
 
 import requests
 from bs4 import BeautifulSoup
@@ -70,26 +71,37 @@ def get(session: requests.Session, url: str) -> requests.Response:
     return response
 
 
-def rendered_public_page(url: str) -> requests.Response:
+def rendered_public_page(url: str, *, launch_notice: bool = False) -> requests.Response:
     """Render a public listing; stop rather than bypassing any access boundary."""
     try:
-        from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+        from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError, sync_playwright
     except ImportError as error:
         raise RuntimeError("Playwright is required for this rendered public source.") from error
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
             page = browser.new_page(user_agent=HEADERS["User-Agent"])
-            page.goto(url, wait_until="domcontentloaded", timeout=30_000)
-            page.wait_for_selector(".list-game .game-item", timeout=30_000)
+            if launch_notice:
+                page.route("**/*", lambda route: route.abort() if route.request.resource_type in {"image", "media", "font"} else route.continue_())
+            navigation = page.goto(url, wait_until="commit" if launch_notice else "domcontentloaded", timeout=15_000 if launch_notice else 30_000)
+            status = navigation.status if navigation else None
+            if status in {401, 403, 429}:
+                raise PermissionError(f"access boundary: HTTP {status} at {url}")
+            if launch_notice:
+                try:
+                    page.get_by_text(re.compile(r"上线时间\s*[:：]?\s*\d{4}[-/]")).first.wait_for(timeout=6_000)
+                except PlaywrightTimeoutError:
+                    pass
+            else:
+                page.wait_for_selector(".list-game .game-item", timeout=30_000)
             html, final_url = page.content(), page.url
             browser.close()
-    except PlaywrightTimeoutError as error:
-        raise RuntimeError(f"Rendered listing did not expose public ranking cards: {url}") from error
+    except PlaywrightError as error:
+        raise RuntimeError(f"Public page could not be rendered: {url}") from error
     if any(marker in html for marker in ("访问过于频繁", "安全验证", "请完成验证")):
         raise PermissionError(f"access boundary: rendered page requested verification at {url}")
     response = requests.Response()
-    response.status_code = 200
+    response.status_code = status
     response.url = final_url
     response._content = html.encode("utf-8")
     response.headers["content-type"] = "text/html; charset=utf-8"
@@ -194,11 +206,33 @@ def run_source(session: requests.Session, source: str, config: dict[str, str], l
             if index > 1:
                 time.sleep(REQUEST_DELAY_SECONDS)
             detail = get(session, str(listing_item["source_url"]))
+            parsed = parse_detail(source, detail.url, detail.content)
+            today = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
+            if source == "haoyoukuaibao_cn" and (
+                (parsed["fields_raw"].get("launch_status_raw") == "scheduled"
+                 and parsed["fields_raw"]["launch_date_raw"][:10] >= today)
+                or "预下载" in str(listing_item.get("name_raw", ""))
+            ):
+                time.sleep(REQUEST_DELAY_SECONDS)
+                try:
+                    rendered = rendered_public_page(detail.url, launch_notice=True)
+                except RuntimeError:
+                    rendered = None
+                if rendered is not None:
+                    rendered_fields = parse_detail(source, rendered.url, rendered.content)["fields_raw"]
+                    if rendered_fields.get("launch_date_raw"):
+                        parsed["fields_raw"].update(rendered_fields)
+                        detail = rendered
             record = page_record(source, detail)
             record["source_item_id"] = listing_item.get("source_game_id") or source_item_id(source, detail.url)
-            parsed = parse_detail(source, detail.url, detail.text)
             fields = parsed["fields_raw"]
+            if source == "haoyoukuaibao_cn" and fields.get("launch_status_raw") == "scheduled":
+                if fields["launch_date_raw"][:10] < today:
+                    for key in ("launch_date_raw", "launch_status_raw", "launch_evidence_raw"):
+                        fields.pop(key, None)
             fields.update({key: value for key, value in listing_item.items() if key not in {"source_url", "source_game_id", "name_raw"}})
+            if source == "haoyoukuaibao_cn" and fields.get("download_count_raw"):
+                fields["download_or_heat_raw"] = fields["download_count_raw"] + "下载"
             parsed["fields_raw"] = fields
             parsed["name_raw"] = listing_item.get("name_raw") or parsed.get("name_raw")
             parsed["source_game_id"] = record["source_item_id"]
