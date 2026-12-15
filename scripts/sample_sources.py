@@ -19,7 +19,12 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
-from mobile_hotspot.parsers import discover_global_top_cards, discover_hot_cards, parse_detail
+from mobile_hotspot.parsers import (
+    discover_global_top_cards,
+    discover_haoyoukuaibao_hot_cards,
+    discover_hot_cards,
+    parse_detail,
+)
 
 MAX_DETAILS = 25
 REQUEST_DELAY_SECONDS = 2.0
@@ -40,6 +45,12 @@ SOURCES = {
         "detail_prefix": "/app/",
         "list_key": "top_charts",
     },
+    "haoyoukuaibao_cn": {
+        "listing_url": "https://www.3839.com/top/hot.html",
+        "detail_prefix": "/a/",
+        "list_key": "hot",
+        "rendered_listing": "true",
+    },
     "7723": {
         "listing_url": "https://www.7723.cn/top/mod",
         "detail_prefix": "/apps/",
@@ -56,6 +67,32 @@ def get(session: requests.Session, url: str) -> requests.Response:
     if response.status_code in {401, 403, 429}:
         raise PermissionError(f"access boundary: HTTP {response.status_code} at {url}")
     response.raise_for_status()
+    return response
+
+
+def rendered_public_page(url: str) -> requests.Response:
+    """Render a public listing; stop rather than bypassing any access boundary."""
+    try:
+        from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
+    except ImportError as error:
+        raise RuntimeError("Playwright is required for this rendered public source.") from error
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(user_agent=HEADERS["User-Agent"])
+            page.goto(url, wait_until="domcontentloaded", timeout=30_000)
+            page.wait_for_selector(".list-game .game-item", timeout=30_000)
+            html, final_url = page.content(), page.url
+            browser.close()
+    except PlaywrightTimeoutError as error:
+        raise RuntimeError(f"Rendered listing did not expose public ranking cards: {url}") from error
+    if any(marker in html for marker in ("访问过于频繁", "安全验证", "请完成验证")):
+        raise PermissionError(f"access boundary: rendered page requested verification at {url}")
+    response = requests.Response()
+    response.status_code = 200
+    response.url = final_url
+    response._content = html.encode("utf-8")
+    response.headers["content-type"] = "text/html; charset=utf-8"
     return response
 
 
@@ -101,6 +138,8 @@ def listing_items(source: str, listing_response: requests.Response, config: dict
         return discover_hot_cards(listing_response.text, listing_response.url, limit)
     if source == "taptap_global" and config.get("list_key") == "top_charts":
         return discover_global_top_cards(listing_response.text, listing_response.url, limit)
+    if source == "haoyoukuaibao_cn" and config.get("list_key") == "hot":
+        return discover_haoyoukuaibao_hot_cards(listing_response.text, listing_response.url, limit)
     return [{"source_url": url} for url in discover_urls(listing_response, config["detail_prefix"], limit)]
 
 
@@ -127,6 +166,8 @@ def global_listing_items(
 def source_item_id(source: str, url: str) -> str | None:
     if source in {"taptap_cn", "taptap_global"}:
         match = re.search(r"/app/(\d+)", url)
+    elif source == "haoyoukuaibao_cn":
+        match = re.search(r"/a/(\d+)\.htm", url)
     else:
         match = re.search(r"/apps/(\d+)", url)
     return match.group(1) if match else None
@@ -141,7 +182,7 @@ def run_source(session: requests.Session, source: str, config: dict[str, str], l
         "items": [],
     }
     try:
-        listing = get(session, config["listing_url"])
+        listing = rendered_public_page(config["listing_url"]) if config.get("rendered_listing") == "true" else get(session, config["listing_url"])
         result["listing_evidence"] = page_record(source, listing)
         listed = (
             global_listing_items(session, listing, config, limit)
@@ -166,7 +207,7 @@ def run_source(session: requests.Session, source: str, config: dict[str, str], l
     except PermissionError as error:
         result["status"] = "blocked"
         result["block_reason"] = str(error)
-    except requests.RequestException as error:
+    except (requests.RequestException, RuntimeError) as error:
         result["status"] = "failed"
         result["error"] = f"{type(error).__name__}: {error}"
     result["finished_at_utc"] = now()

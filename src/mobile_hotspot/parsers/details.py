@@ -33,12 +33,19 @@ def _name_from_title(source: str, title: str | None) -> str | None:
         return re.sub(r"\s+for\s+Android/iOS\s*-\s*TapTap$", "", title, flags=re.IGNORECASE).strip() or None
     if source == "7723":
         return re.sub(r"\s*(?:最新版|[\-_].*)$", "", title).strip() or None
+    if source == "haoyoukuaibao_cn":
+        return re.sub(r"\s*(?:-好游快爆|_好游快爆).*$", "", title).strip() or None
     return title
 
 
 def _source_id(source: str, url: str) -> str | None:
     path = urlparse(url).path
-    pattern = r"/app/(\d+)" if source in {"taptap_cn", "taptap_global"} else r"/apps/(\d+)"
+    if source in {"taptap_cn", "taptap_global"}:
+        pattern = r"/app/(\d+)"
+    elif source == "haoyoukuaibao_cn":
+        pattern = r"/a/(\d+)\.htm"
+    else:
+        pattern = r"/apps/(\d+)"
     match = re.search(pattern, path)
     return match.group(1) if match else None
 

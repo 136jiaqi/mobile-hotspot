@@ -59,11 +59,10 @@ select
 
 LATEST_RANKINGS_SQL = """
 with latest_run as (
-  select id
+  select distinct on (source_key) id
   from public.ingest_run
-  where source_key = 'taptap_cn' and status = 'completed'
-  order by finished_at desc, started_at desc
-  limit 1
+  where source_key in ('taptap_cn', 'haoyoukuaibao_cn') and status = 'completed'
+  order by source_key, finished_at desc, started_at desc
 ), latest as (
   select rs.source_game_id, rs.list_key, rs.rank_position, rs.score_raw, rs.platform_raw,
     rs.description_raw, rs.download_action_raw, rs.is_test, rs.is_new, rs.metric_value_raw,
@@ -181,14 +180,14 @@ order by 名次变化 desc, latest.observed_at desc, 当前排名 asc
 
 OVERSEAS_RANKINGS_SQL = (
     LATEST_RANKINGS_SQL
-    .replace("source_key = 'taptap_cn'", "source_key = 'taptap_global'")
+    .replace("source_key in ('taptap_cn', 'haoyoukuaibao_cn')", "source_key = 'taptap_global'")
     .replace("list_key = '热门榜'", "list_key = 'Top Charts'")
 )
 
 
 def game_detail_sql(source_key: str, source_game_id: str) -> str:
     """Build a query only after the route values have passed strict validation."""
-    if source_key not in {"taptap_cn", "taptap_global"} or not source_game_id.isdigit():
+    if source_key not in {"taptap_cn", "taptap_global", "haoyoukuaibao_cn"} or not source_game_id.isdigit():
         raise ValueError("无效的游戏详情链接")
     return f"""
     select
@@ -350,14 +349,14 @@ def game_types_cell(value: object) -> str:
 def game_name_cell(row: pd.Series) -> str:
     name = escape(str(row["游戏名称"]))
     source_key = str(row.get("_来源键") or "")
-    if source_key not in {"taptap_cn", "taptap_global"}:
-        source_key = {"TapTap 国内": "taptap_cn", "TapTap 国际": "taptap_global"}.get(str(row.get("来源") or ""), "")
+    if source_key not in {"taptap_cn", "taptap_global", "haoyoukuaibao_cn"}:
+        source_key = {"TapTap 国内": "taptap_cn", "TapTap 国际": "taptap_global", "好游快爆": "haoyoukuaibao_cn"}.get(str(row.get("来源") or ""), "")
     source_game_id = str(row.get("_来源游戏ID") or "").strip()
     # Pandas can coerce an otherwise numeric ID to a decimal string when a
     # result set contains nulls. Restore the source ID before making the URL.
     if source_game_id.endswith(".0") and source_game_id[:-2].isdigit():
         source_game_id = source_game_id[:-2]
-    if source_key in {"taptap_cn", "taptap_global"} and source_game_id.isdigit():
+    if source_key in {"taptap_cn", "taptap_global", "haoyoukuaibao_cn"} and source_game_id.isdigit():
         # Streamlit sanitizes relative anchors inside unsafe HTML tables on
         # some hosted builds. Its runtime context provides the public page URL,
         # so emit an absolute same-page URL instead.
